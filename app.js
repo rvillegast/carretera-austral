@@ -1,0 +1,1219 @@
+/**
+ * Motor interactivo del viaje por la Carretera Austral (3–8 Febrero 2027)
+ * Incluye calendario real día por día, simulador del Eclipse Solar Anular (6 Feb)
+ * y trekking al Ventisquero Colgante en P.N. Queulat (8 Feb).
+ */
+(function () {
+  "use strict";
+
+  const DATA = window.EXPEDITION_DATA;
+  if (!DATA) {
+    console.error("EXPEDITION_DATA no encontrado.");
+    return;
+  }
+
+  // =========================================
+  // 1. Preprocesamiento geográfico y temporal
+  // =========================================
+  const STAGE_COLORS = {
+    "etapa-1": "#f59e0b",
+    "etapa-2": "#2dd4bf",
+    "eclipse": "#fb923c",
+    "etapa-3": "#a78bfa",
+    "etapa-4": "#38bdf8"
+  };
+
+  function haversineKm(a, b) {
+    const R = 6371;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(b[0] - a[0]);
+    const dLon = toRad(b[1] - a[1]);
+    const lat1 = toRad(a[0]);
+    const lat2 = toRad(b[0]);
+    const h =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  const routeSamples = [];
+  let accumKm = 0;
+  let accumHrs = 0;
+  const totalDeclaredKm = DATA.segments.reduce((s, seg) => s + seg.distanceKm, 0);
+
+  DATA.segments.forEach((seg, segIdx) => {
+    const pts = seg.coords;
+    const elevs = seg.elevations;
+    const subLens = [];
+    let geoSum = 0;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = haversineKm(pts[i], pts[i + 1]);
+      subLens.push(d);
+      geoSum += d;
+    }
+
+    let localKm = 0;
+    for (let i = 0; i < pts.length; i++) {
+      if (segIdx > 0 && i === 0) continue;
+      if (i > 0) {
+        const frac = geoSum > 0 ? subLens[i - 1] / geoSum : 1 / (pts.length - 1);
+        localKm += frac * seg.distanceKm;
+      }
+      const segFrac = seg.distanceKm > 0 ? localKm / seg.distanceKm : 0;
+      const kmNow = accumKm + localKm;
+      const hrsNow = accumHrs + segFrac * seg.durationHrs;
+
+      routeSamples.push({
+        lat: pts[i][0],
+        lng: pts[i][1],
+        elev: elevs[i] ?? 0,
+        km: kmNow,
+        hrs: hrsNow,
+        t: kmNow / totalDeclaredKm,
+        segIdx,
+        dayId: seg.dayId,
+        dateLabel: seg.dateLabel,
+        stageId: seg.stageId,
+        mode: seg.mode,
+        routeLabel: seg.routeLabel,
+        legTitle: `${seg.from} → ${seg.to}`
+      });
+    }
+
+    accumKm += seg.distanceKm;
+    accumHrs += seg.durationHrs;
+  });
+
+  if (routeSamples.length > 0) {
+    routeSamples[routeSamples.length - 1].t = 1;
+  }
+
+  const segmentStartKm = [];
+  let runningKm = 0;
+  DATA.segments.forEach((seg, idx) => {
+    segmentStartKm[idx] = runningKm;
+    runningKm += seg.distanceKm;
+  });
+
+  DATA.milestones.forEach((m) => {
+    const seg = DATA.segments[m.segmentIndex];
+    const kmAtMilestone =
+      segmentStartKm[m.segmentIndex] + (m.progressOffset || 0) * seg.distanceKm;
+    m.t = Math.min(1, Math.max(0, kmAtMilestone / totalDeclaredKm));
+    m.computedKm = Math.round(kmAtMilestone);
+  });
+
+  function getStateAtProgress(t) {
+    const clamped = Math.min(1, Math.max(0, t));
+    if (clamped <= 0) return { ...routeSamples[0], t: 0 };
+    if (clamped >= 1) return { ...routeSamples[routeSamples.length - 1], t: 1 };
+
+    let lo = 0;
+    let hi = routeSamples.length - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (routeSamples[mid].t <= clamped) lo = mid;
+      else hi = mid;
+    }
+
+    const a = routeSamples[lo];
+    const b = routeSamples[hi];
+    const span = b.t - a.t || 1e-6;
+    const f = (clamped - a.t) / span;
+
+    return {
+      lat: a.lat + (b.lat - a.lat) * f,
+      lng: a.lng + (b.lng - a.lng) * f,
+      elev: a.elev + (b.elev - a.elev) * f,
+      km: a.km + (b.km - a.km) * f,
+      hrs: a.hrs + (b.hrs - a.hrs) * f,
+      t: clamped,
+      segIdx: b.segIdx,
+      dayId: b.dayId,
+      dateLabel: b.dateLabel,
+      stageId: b.stageId,
+      mode: b.mode,
+      routeLabel: b.routeLabel,
+      legTitle: b.legTitle
+    };
+  }
+
+  function findClosestMilestoneIndex(t) {
+    let bestIdx = 0;
+    for (let i = 0; i < DATA.milestones.length; i++) {
+      if (DATA.milestones[i].t <= t + 0.004) {
+        bestIdx = i;
+      } else {
+        break;
+      }
+    }
+    return bestIdx;
+  }
+
+  // =========================================
+  // 2. Estado de la Aplicación
+  // =========================================
+  const state = {
+    progress: 0,
+    isPlaying: false,
+    speed: 1,
+    followCamera: true,
+    activeDayFilter: "all",
+    activeMilestoneIdx: 0,
+    activeLayer: "topo",
+    lastFrameTime: null,
+    isDraggingScrubber: false,
+    eclipseSimPlaying: false,
+    eclipseSimTimer: null
+  };
+
+  // =========================================
+  // 3. Inicialización del Mapa Leaflet
+  // =========================================
+  const map = L.map("map", {
+    center: [-42.95, -72.45],
+    zoom: 7,
+    zoomControl: false,
+    preferCanvas: false
+  });
+
+  const baseLayers = {
+    topo: L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      { attribution: "Tiles &copy; Esri — Relieve Patagonia", maxZoom: 16 }
+    ),
+    satellite: L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { attribution: "Tiles &copy; Esri — Vista Satelital", maxZoom: 16 }
+    ),
+    dark: L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      { attribution: "&copy; OpenStreetMap &copy; CARTO", subdomains: "abcd", maxZoom: 18 }
+    )
+  };
+  baseLayers.topo.addTo(map);
+
+  map.on("dragstart", () => {
+    if (state.isPlaying && state.followCamera) {
+      setFollowCamera(false);
+    }
+  });
+
+  const routeSegmentLayers = [];
+  const allCoordsForBounds = [];
+
+  DATA.segments.forEach((seg) => {
+    seg.coords.forEach((c) => allCoordsForBounds.push(c));
+    const isFerry = seg.mode === "ferry";
+    const isTrek = seg.mode === "trek";
+    const baseColor = isFerry ? "#38bdf8" : STAGE_COLORS[seg.stageId] || "#2dd4bf";
+
+    const halo = L.polyline(seg.coords, {
+      color: "#041118",
+      weight: isFerry ? 7 : 8,
+      opacity: 0.55,
+      lineCap: "round",
+      lineJoin: "round"
+    }).addTo(map);
+
+    const line = L.polyline(seg.coords, {
+      color: baseColor,
+      weight: isFerry ? 3.5 : 4.2,
+      opacity: 0.88,
+      dashArray: isFerry ? "9, 9" : isTrek ? "5, 6" : null,
+      className: isFerry ? "ferry-route-animated" : "",
+      lineCap: "round",
+      lineJoin: "round"
+    }).addTo(map);
+
+    line.bindTooltip(
+      `<strong>${seg.dateLabel} · ${seg.from} → ${seg.to}</strong><br/><span style="opacity:0.8">${seg.routeLabel} · ${seg.distanceKm} km</span>`,
+      { sticky: true, className: "stop-tooltip" }
+    );
+
+    routeSegmentLayers.push({ seg, halo, line });
+  });
+
+  const progressGlowLine = L.polyline([], {
+    color: "#ffffff",
+    weight: 4.5,
+    opacity: 0.92,
+    lineCap: "round",
+    lineJoin: "round"
+  }).addTo(map);
+
+  // Marcadores de hitos
+  const milestoneMarkers = [];
+  DATA.milestones.forEach((m, idx) => {
+    const icon = createMilestoneIcon(m, idx === 0);
+    const marker = L.marker(m.coords, {
+      icon,
+      zIndexOffset: m.mode === "eclipse" ? 600 : 200 + idx
+    }).addTo(map);
+
+    marker.bindTooltip(`${m.dateBadge} · ${m.name}`, {
+      direction: "top",
+      offset: [0, -14],
+      className: "stop-tooltip"
+    });
+
+    marker.on("click", () => {
+      setSidebarMode("milestones");
+      jumpToMilestone(idx, true);
+    });
+
+    milestoneMarkers.push(marker);
+  });
+
+  function createMilestoneIcon(m, isActive) {
+    const ferryCls = m.mode === "ferry" ? "is-ferry" : "";
+    const eclipseCls = m.mode === "eclipse" ? "is-eclipse" : "";
+    const activeCls = isActive ? "active" : "";
+    let symbol = m.order;
+    if (m.mode === "ferry") symbol = "⚓";
+    if (m.mode === "eclipse") symbol = "☀";
+    if (m.mode === "trek") symbol = "⛰";
+
+    const size = m.mode === "eclipse" ? 32 : 28;
+    return L.divIcon({
+      className: "custom-stop-marker",
+      html: `<div class="stop-pin ${m.stageId} ${ferryCls} ${eclipseCls} ${activeCls}">${symbol}</div>`,
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2]
+    });
+  }
+
+  // Marcador animado del viajero (4x4 / Barcaza / Trekking)
+  function createBeaconHtml(mode, km, dateLabel) {
+    const isFerry = mode === "ferry";
+    const isTrek = mode === "trek";
+    let svg = "";
+    if (isFerry) {
+      svg = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
+        <path d="M20 21c-1.39 0-2.78-.47-4-1.32-2.44 1.71-5.56 1.71-8 0C6.78 20.53 5.39 21 4 21H2v2h2c1.38 0 2.74-.35 4-.99 2.52 1.29 5.48 1.29 8 0 1.26.65 2.62.99 4 .99h2v-2h-2zM3.95 19H4c1.6 0 3.02-.88 4-2 .98 1.12 2.4 2 4 2s3.02-.88 4-2c.98 1.12 2.4 2 4 2h.05l1.89-6.68c.08-.26.06-.54-.06-.78s-.34-.42-.6-.5L20 10.62V6c0-1.1-.9-2-2-2h-3V1H9v3H6c-1.1 0-2 .9-2 2v4.62l-1.29.42c-.26.08-.48.26-.6.5s-.15.52-.06.78L3.95 19zM6 6h12v3.97L12 8 6 9.97V6z"/>
+      </svg>`;
+    } else if (isTrek) {
+      svg = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
+        <path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"/>
+      </svg>`;
+    } else {
+      svg = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
+        <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/>
+      </svg>`;
+    }
+
+    const prefix = isFerry ? "BARCAZA" : isTrek ? "QUEULAT" : dateLabel.split("·")[0].trim().toUpperCase();
+    return `
+      <div class="traveler-beacon-wrap ${mode}">
+        <div class="beacon-ripple"></div>
+        <div class="beacon-core">${svg}</div>
+        <div class="beacon-tag">${prefix} · ${Math.round(km)} km</div>
+      </div>
+    `;
+  }
+
+  let lastBeaconMode = "road";
+  const travelerMarker = L.marker(DATA.milestones[0].coords, {
+    icon: L.divIcon({
+      className: "traveler-marker-host",
+      html: createBeaconHtml("road", 0, "Mié 3 Feb"),
+      iconSize: [44, 44],
+      iconAnchor: [22, 22]
+    }),
+    zIndexOffset: 1000
+  }).addTo(map);
+
+  function fitFullRoute() {
+    const sidebarOpen =
+      !document.getElementById("sidebar").classList.contains("collapsed") &&
+      window.innerWidth > 820;
+    map.fitBounds(L.latLngBounds(allCoordsForBounds), {
+      paddingTopLeft: [sidebarOpen ? 440 : 40, 105],
+      paddingBottomRight: [155, 145],
+      animate: true,
+      duration: 0.9
+    });
+  }
+
+  function fitDayRoute(dayId) {
+    if (dayId === "all") {
+      fitFullRoute();
+      return;
+    }
+    if (dayId === "dia-3-4") {
+      const eclipseM = DATA.milestones.find((m) => m.id === "eclipse-futaleufu");
+      if (eclipseM) {
+        map.flyTo(eclipseM.coords, 11, { duration: 0.9 });
+      }
+      return;
+    }
+    const pts = [];
+    DATA.segments
+      .filter((s) => s.dayId === dayId)
+      .forEach((s) => s.coords.forEach((c) => pts.push(c)));
+    if (!pts.length) return;
+    const sidebarOpen =
+      !document.getElementById("sidebar").classList.contains("collapsed") &&
+      window.innerWidth > 820;
+    map.fitBounds(L.latLngBounds(pts), {
+      paddingTopLeft: [sidebarOpen ? 440 : 40, 110],
+      paddingBottomRight: [140, 150],
+      animate: true,
+      duration: 0.9
+    });
+  }
+
+  // =========================================
+  // 4. Referencias del DOM
+  // =========================================
+  const dom = {
+    sidebar: document.getElementById("sidebar"),
+    toggleSidebarBtn: document.getElementById("toggleSidebarBtn"),
+    dayTabs: document.getElementById("dayTabs"),
+    viewPlanBtn: document.getElementById("viewPlanBtn"),
+    viewMilestonesBtn: document.getElementById("viewMilestonesBtn"),
+    plannerView: document.getElementById("plannerView"),
+    milestonesView: document.getElementById("milestonesView"),
+    dailyPlanContainer: document.getElementById("dailyPlanContainer"),
+    plannerProgressLabel: document.getElementById("plannerProgressLabel"),
+    expandFullPlanBtn: document.getElementById("expandFullPlanBtn"),
+    printPlanBtn: document.getElementById("printPlanBtn"),
+
+    hudDate: document.getElementById("hudDate"),
+    hudLegName: document.getElementById("hudLegName"),
+    hudModeBadge: document.getElementById("hudModeBadge"),
+    hudModeText: document.getElementById("hudModeText"),
+    hudCoords: document.getElementById("hudCoords"),
+
+    cardImage: document.getElementById("cardImage"),
+    cardStageBadge: document.getElementById("cardStageBadge"),
+    cardRegionBadge: document.getElementById("cardRegionBadge"),
+    cardTag: document.getElementById("cardTag"),
+    cardTitle: document.getElementById("cardTitle"),
+    cardKm: document.getElementById("cardKm"),
+    cardElev: document.getElementById("cardElev"),
+    cardMode: document.getElementById("cardMode"),
+    cardSummary: document.getElementById("cardSummary"),
+    cardHighlights: document.getElementById("cardHighlights"),
+    cardEclipseCta: document.getElementById("cardEclipseCta"),
+    cardTipBox: document.getElementById("cardTipBox"),
+    cardTip: document.getElementById("cardTip"),
+
+    milestoneList: document.getElementById("milestoneList"),
+    timelineCount: document.getElementById("timelineCount"),
+
+    playPauseBtn: document.getElementById("playPauseBtn"),
+    playIcon: document.getElementById("playIcon"),
+    pauseIcon: document.getElementById("pauseIcon"),
+    playBtnLabel: document.getElementById("playBtnLabel"),
+    prevStopBtn: document.getElementById("prevStopBtn"),
+    nextStopBtn: document.getElementById("nextStopBtn"),
+
+    odoKm: document.getElementById("odoKm"),
+    odoTime: document.getElementById("odoTime"),
+    odoElev: document.getElementById("odoElev"),
+    odoPct: document.getElementById("odoPct"),
+
+    scrubber: document.getElementById("elevationScrubber"),
+    elevationSvg: document.getElementById("elevationSvg"),
+    playhead: document.getElementById("scrubberPlayhead"),
+    scrubberTooltip: document.getElementById("scrubberHoverTooltip"),
+
+    fitAllBtn: document.getElementById("fitAllBtn"),
+    followToggleBtn: document.getElementById("followToggleBtn"),
+
+    openEclipseBtn: document.getElementById("openEclipseBtn"),
+    closeEclipseBtn: document.getElementById("closeEclipseBtn"),
+    eclipseModal: document.getElementById("eclipseModal"),
+    eclipseSky: document.getElementById("eclipseSky"),
+    moonDisc: document.getElementById("moonDisc"),
+    simPhaseLabel: document.getElementById("simPhaseLabel"),
+    simClock: document.getElementById("simClock"),
+    simCoverage: document.getElementById("simCoverage"),
+    eclipseSlider: document.getElementById("eclipseSlider"),
+    simPlayBtn: document.getElementById("simPlayBtn"),
+    eclipseSpotsList: document.getElementById("eclipseSpotsList"),
+    eclipseSafetyText: document.getElementById("eclipseSafetyText"),
+
+    openGuideBtn: document.getElementById("openGuideBtn"),
+    closeGuideBtn: document.getElementById("closeGuideBtn"),
+    guideModal: document.getElementById("guideModal"),
+    dailyScheduleList: document.getElementById("dailyScheduleList"),
+    ferryGuideList: document.getElementById("ferryGuideList")
+  };
+
+  // =========================================
+  // 5. Renderizado de UI
+  // =========================================
+  function renderDayTabs() {
+    dom.dayTabs.innerHTML = DATA.days
+      .map(
+        (d) => `
+        <button class="day-tab ${d.id === state.activeDayFilter ? "active" : ""}" data-day="${d.id}" role="tab" aria-selected="${d.id === state.activeDayFilter}">
+          <span class="tab-kicker">${d.kicker}</span>
+          <span class="tab-title">${d.title}</span>
+        </button>
+      `
+      )
+      .join("");
+
+    dom.dayTabs.querySelectorAll(".day-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        selectDayFilter(tab.dataset.day);
+      });
+    });
+  }
+
+  function selectDayFilter(dayId) {
+    state.activeDayFilter = dayId;
+    dom.dayTabs.querySelectorAll(".day-tab").forEach((t) => {
+      const isAct = t.dataset.day === dayId;
+      t.classList.toggle("active", isAct);
+      t.setAttribute("aria-selected", isAct ? "true" : "false");
+    });
+
+    routeSegmentLayers.forEach(({ seg, line, halo }) => {
+      const match = dayId === "all" || seg.dayId === dayId;
+      line.setStyle({ opacity: match ? 0.92 : 0.2 });
+      halo.setStyle({ opacity: match ? 0.55 : 0.1 });
+    });
+
+    renderMilestoneList();
+    renderDailyPlanner();
+    fitDayRoute(dayId);
+
+    if (dayId !== "all") {
+      const firstIdx = DATA.milestones.findIndex((m) => m.dayId === dayId);
+      if (firstIdx >= 0) {
+        state.activeMilestoneIdx = firstIdx;
+        updateVisualsForProgress(DATA.milestones[firstIdx].t, false);
+        renderActiveMilestoneCard(firstIdx);
+      }
+    }
+  }
+
+  function renderMilestoneList() {
+    dom.milestoneList.innerHTML = "";
+    const filtered = DATA.milestones
+      .map((m, idx) => ({ m, idx }))
+      .filter(({ m }) => state.activeDayFilter === "all" || m.dayId === state.activeDayFilter);
+
+    dom.timelineCount.textContent = `${filtered.length} hitos`;
+
+    filtered.forEach(({ m, idx }) => {
+      const li = document.createElement("li");
+      li.className = `milestone-item ${m.stageId} ${m.mode === "ferry" ? "is-ferry" : ""} ${
+        m.mode === "eclipse" ? "is-eclipse" : ""
+      } ${idx === state.activeMilestoneIdx ? "active" : ""}`;
+      li.dataset.index = idx;
+
+      const symbol =
+        m.mode === "ferry" ? "⚓" : m.mode === "eclipse" ? "☀" : m.mode === "trek" ? "⛰" : m.order;
+
+      const miniBadge =
+        m.mode === "ferry"
+          ? '<span class="ferry-pill-mini">Barcaza</span>'
+          : m.mode === "trek"
+          ? '<span class="trek-pill-mini">Trekking</span>'
+          : "";
+
+      li.innerHTML = `
+        <div class="milestone-rail">
+          <div class="milestone-num">${symbol}</div>
+        </div>
+        <div class="milestone-info">
+          <div class="milestone-row-top">
+            <span class="milestone-name">${m.name}</span>
+            <span class="milestone-date-pill">${m.dateBadge}</span>
+          </div>
+          <div class="milestone-sub">
+            ${miniBadge}
+            <span>${m.computedKm} km · ${m.region}</span>
+          </div>
+        </div>
+      `;
+
+      li.addEventListener("click", () => {
+        jumpToMilestone(idx, true);
+      });
+
+      dom.milestoneList.appendChild(li);
+    });
+  }
+
+  function renderActiveMilestoneCard(idx) {
+    const m = DATA.milestones[idx];
+    if (!m) return;
+
+    dom.cardImage.src = m.image;
+    dom.cardImage.alt = m.name;
+
+    dom.cardStageBadge.textContent = m.dateBadge;
+    dom.cardStageBadge.className = `stage-pill ${m.stageId}`;
+    dom.cardRegionBadge.textContent = m.region;
+    dom.cardTag.textContent = m.tag;
+    dom.cardTitle.textContent = m.name;
+
+    dom.cardKm.textContent = `${m.computedKm} km`;
+    dom.cardElev.textContent = `${m.elevation} m`;
+
+    const modeMap = {
+      road: "Ruta Terrestre",
+      ferry: "Barcaza Fiordo",
+      eclipse: "Eclipse Anular",
+      trek: "Trekking 6 km"
+    };
+    dom.cardMode.textContent = modeMap[m.mode] || "Terrestre";
+    dom.cardSummary.textContent = m.summary;
+
+    dom.cardHighlights.innerHTML = m.highlights
+      .map((h) => `<span class="highlight-chip">${h}</span>`)
+      .join("");
+
+    // Botón directo al simulador de eclipse en el hito del 6 de febrero
+    dom.cardEclipseCta.classList.toggle("hidden", m.mode !== "eclipse");
+
+    // Resaltar advertencias (CONAF lunes Queulat / seguridad eclipse)
+    const isWarning = m.id === "ventisquero-colgante" || m.id === "eclipse-futaleufu";
+    dom.cardTipBox.classList.toggle("warning", isWarning);
+    dom.cardTip.textContent = m.tip;
+
+    document.querySelectorAll(".milestone-item").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.index) === idx);
+    });
+
+    const activeEl = dom.milestoneList.querySelector(`.milestone-item[data-index="${idx}"]`);
+    if (activeEl) {
+      activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    milestoneMarkers.forEach((marker, i) => {
+      marker.setIcon(createMilestoneIcon(DATA.milestones[i], i === idx));
+    });
+  }
+
+  function renderElevationProfileSvg() {
+    const W = 1000;
+    const H = 58;
+    const maxElev = 470;
+    const padTop = 8;
+    const baseY = H - 2;
+
+    const pts = routeSamples.map((s) => ({
+      x: s.t * W,
+      y: baseY - (s.elev / maxElev) * (baseY - padTop)
+    }));
+
+    let ferryRects = "";
+    DATA.segments.forEach((seg, idx) => {
+      if (seg.mode === "ferry") {
+        const startT = segmentStartKm[idx] / totalDeclaredKm;
+        const endT = (segmentStartKm[idx] + seg.distanceKm) / totalDeclaredKm;
+        const x1 = startT * W;
+        const width = Math.max(4, (endT - startT) * W);
+        ferryRects += `
+          <rect x="${x1.toFixed(1)}" y="0" width="${width.toFixed(1)}" height="${H}" fill="rgba(56, 189, 248, 0.18)" />
+          <line x1="${x1.toFixed(1)}" y1="${baseY - 2}" x2="${(x1 + width).toFixed(1)}" y2="${baseY - 2}" stroke="#38bdf8" stroke-width="3" stroke-dasharray="4 3" />
+        `;
+      }
+    });
+
+    const lineD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${W},${baseY} L0,${baseY} Z`;
+
+    const stopDots = DATA.milestones
+      .map((m) => {
+        const x = (m.t * W).toFixed(1);
+        const y = (baseY - (m.elevation / maxElev) * (baseY - padTop)).toFixed(1);
+        const fill = m.mode === "ferry" ? "#38bdf8" : STAGE_COLORS[m.stageId] || "#2dd4bf";
+        const r = m.mode === "eclipse" ? 5 : 3.2;
+        return `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="#091216" stroke-width="1.3" />`;
+      })
+      .join("");
+
+    dom.elevationSvg.innerHTML = `
+      <defs>
+        <linearGradient id="elevFillGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#0284c7" stop-opacity="0.04" />
+        </linearGradient>
+        <clipPath id="progressClip">
+          <rect id="progressClipRect" x="0" y="0" width="0" height="${H}" />
+        </clipPath>
+      </defs>
+      ${ferryRects}
+      <path d="${areaD}" fill="rgba(148, 163, 184, 0.10)" />
+      <path d="${lineD}" fill="none" stroke="rgba(148, 163, 184, 0.42)" stroke-width="1.8" />
+      <g clip-path="url(#progressClip)">
+        <path d="${areaD}" fill="url(#elevFillGrad)" />
+        <path d="${lineD}" fill="none" stroke="#2dd4bf" stroke-width="2.4" />
+      </g>
+      ${stopDots}
+    `;
+  }
+
+  // =========================================
+  // 5b. Planificación Horaria Día a Día (Checklist + Mapa)
+  // =========================================
+  const CHECKLIST_STORAGE_KEY = "carretera_austral_2027_checks_v1";
+  let checkedItems = {};
+  try {
+    checkedItems = JSON.parse(localStorage.getItem(CHECKLIST_STORAGE_KEY) || "{}");
+  } catch (_) {
+    checkedItems = {};
+  }
+
+  function saveCheckedItems() {
+    try {
+      localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(checkedItems));
+    } catch (_) {}
+  }
+
+  function setSidebarMode(mode) {
+    const isPlan = mode === "plan";
+    dom.plannerView.classList.toggle("hidden", !isPlan);
+    dom.milestonesView.classList.toggle("hidden", isPlan);
+    dom.viewPlanBtn.classList.toggle("active", isPlan);
+    dom.viewMilestonesBtn.classList.toggle("active", !isPlan);
+    dom.viewPlanBtn.setAttribute("aria-selected", isPlan ? "true" : "false");
+    dom.viewMilestonesBtn.setAttribute("aria-selected", !isPlan ? "true" : "false");
+  }
+
+  function buildDayPlanCardHtml(dayObj, dayIndex, interactive = true) {
+    const slotsHtml = dayObj.items
+      .map((item, itemIdx) => {
+        const key = `${dayIndex}-${itemIdx}`;
+        const isDone = Boolean(checkedItems[key]);
+        return `
+          <li class="plan-slot type-${item.type} ${isDone ? "done" : ""}" data-key="${key}">
+            ${
+              interactive
+                ? `<input type="checkbox" class="slot-check" data-key="${key}" ${isDone ? "checked" : ""} aria-label="Marcar ${item.title}" />`
+                : ""
+            }
+            <span class="slot-time">${item.time}</span>
+            <div class="slot-body" data-milestone="${item.milestoneId || ""}" data-eclipse="${item.openEclipse ? "1" : ""}">
+              <div class="slot-title">${item.title}</div>
+              <div class="slot-desc">${item.desc}</div>
+            </div>
+          </li>
+        `;
+      })
+      .join("");
+
+    return `
+      <article class="plan-day-card ${dayObj.isEclipseDay ? "is-eclipse-day" : ""}">
+        <header class="plan-day-head" data-day="${dayObj.dayId}" data-milestone="${dayObj.milestoneId || ""}">
+          <div class="plan-day-head-top">
+            <span class="plan-date-chip" style="background:${dayObj.color}">${dayObj.date}</span>
+            <span class="plan-overnight">🌙 ${dayObj.overnight}</span>
+          </div>
+          <h4 class="plan-day-title">${dayObj.title}</h4>
+          <p class="plan-day-sub">${dayObj.subtitle}</p>
+        </header>
+        <ul class="plan-slots">${slotsHtml}</ul>
+      </article>
+    `;
+  }
+
+  function updatePlannerProgressCounter() {
+    let total = 0;
+    let done = 0;
+    DATA.dailyPlan.forEach((d, dIdx) => {
+      d.items.forEach((_, iIdx) => {
+        total += 1;
+        if (checkedItems[`${dIdx}-${iIdx}`]) done += 1;
+      });
+    });
+    if (dom.plannerProgressLabel) {
+      dom.plannerProgressLabel.textContent = `${done} / ${total} actividades listas`;
+    }
+  }
+
+  function renderDailyPlanner() {
+    if (!dom.dailyPlanContainer || !DATA.dailyPlan) return;
+
+    const filteredDays = DATA.dailyPlan
+      .map((d, origIdx) => ({ d, origIdx }))
+      .filter(({ d }) => state.activeDayFilter === "all" || d.dayId === state.activeDayFilter);
+
+    dom.dailyPlanContainer.innerHTML = filteredDays
+      .map(({ d, origIdx }) => buildDayPlanCardHtml(d, origIdx, true))
+      .join("");
+
+    updatePlannerProgressCounter();
+
+    // Checkboxes persistentes
+    dom.dailyPlanContainer.querySelectorAll(".slot-check").forEach((cb) => {
+      cb.addEventListener("change", (e) => {
+        const key = e.target.dataset.key;
+        checkedItems[key] = e.target.checked;
+        saveCheckedItems();
+        const slotEl = e.target.closest(".plan-slot");
+        if (slotEl) slotEl.classList.toggle("done", e.target.checked);
+        updatePlannerProgressCounter();
+      });
+    });
+
+    // Clic en actividad: vuela al hito en el mapa o abre el simulador del eclipse
+    dom.dailyPlanContainer.querySelectorAll(".slot-body").forEach((body) => {
+      body.addEventListener("click", () => {
+        const mId = body.dataset.milestone;
+        if (mId) {
+          const idx = DATA.milestones.findIndex((m) => m.id === mId);
+          if (idx >= 0) jumpToMilestone(idx, true);
+        }
+        if (body.dataset.eclipse === "1") {
+          openEclipseModal();
+        }
+      });
+    });
+
+    // Clic en cabecera de día: encuadra ese día en el mapa
+    dom.dailyPlanContainer.querySelectorAll(".plan-day-head").forEach((head) => {
+      head.addEventListener("click", () => {
+        const dayId = head.dataset.day;
+        if (dayId) fitDayRoute(dayId);
+      });
+    });
+  }
+
+  function renderModalsContent() {
+    // Planificación horaria completa en el modal
+    dom.dailyScheduleList.innerHTML = DATA.dailyPlan
+      .map((d, origIdx) => buildDayPlanCardHtml(d, origIdx, false))
+      .join("");
+
+    dom.ferryGuideList.innerHTML = DATA.ferryGuide
+      .map(
+        (f) => `
+        <article class="ferry-card">
+          <h4>${f.name}</h4>
+          <span class="ferry-route">${f.route}</span>
+          <p class="ferry-meta"><strong>Duración:</strong> ${f.duration}<br/>${f.note}</p>
+          <div class="ferry-booking"><strong>Reserva:</strong> ${f.booking}</div>
+        </article>
+      `
+      )
+      .join("");
+
+    // Contenido modal eclipse
+    dom.eclipseSpotsList.innerHTML = DATA.eclipse.bestSpots
+      .map((s) => `<li>${s}</li>`)
+      .join("");
+    dom.eclipseSafetyText.textContent = DATA.eclipse.safetyNote;
+  }
+
+  // =========================================
+  // 6. Simulador Interactivo del Eclipse (6 Feb 2027)
+  // =========================================
+  function updateEclipseSimulation(val) {
+    const pct = Math.max(0, Math.min(100, Number(val)));
+    dom.eclipseSlider.value = pct;
+
+    // 10:22 (622 min) -> 13:34 (814 min) = 192 min totales
+    // Máximo exacto en 11:55 (715 min) => ajustamos mapeo por tramos para precisión horaria
+    let totalMinutes;
+    if (pct <= 50) {
+      totalMinutes = 622 + (pct / 50) * (715 - 622); // 10:22 -> 11:55
+    } else {
+      totalMinutes = 715 + ((pct - 50) / 50) * (814 - 715); // 11:55 -> 13:34
+    }
+    const hh = Math.floor(totalMinutes / 60);
+    const mm = Math.round(totalMinutes % 60);
+    const clockStr = `${String(hh).padStart(2, "0")}:${String(mm === 60 ? 0 : mm).padStart(2, "0")} hrs CLST`;
+
+    // Desplazamiento visual de la Luna sobre el Sol (-105px a +105px)
+    const offsetPx = ((pct - 50) / 50) * 104;
+    const offsetY = ((pct - 50) / 50) * -20;
+    dom.moonDisc.style.transform = `translate(${offsetPx.toFixed(1)}px, ${offsetY.toFixed(1)}px)`;
+
+    // Cobertura aproximada (0% en extremos, ~96% en 50%)
+    const distFromCenter = Math.abs(pct - 50) / 50;
+    const coverage = Math.max(0, Math.round((1 - distFromCenter) * 96));
+
+    let phaseTitle = "Fase Parcial Creciente";
+    const isAnnular = pct >= 46 && pct <= 54;
+    if (pct <= 1) phaseTitle = "Inicio Eclipse Parcial (C1)";
+    else if (pct >= 49 && pct <= 51) phaseTitle = "🔥 Máximo · Anillo de Fuego Perfecto";
+    else if (isAnnular) phaseTitle = "🔥 Fase Anular · Anillo de Fuego";
+    else if (pct >= 99) phaseTitle = "Fin del Eclipse Parcial (C4)";
+    else if (pct > 54) phaseTitle = "Fase Parcial Decreciente";
+
+    dom.eclipseSky.classList.toggle("annular-peak", isAnnular);
+    dom.simPhaseLabel.textContent = phaseTitle;
+    dom.simClock.textContent = clockStr;
+    dom.simCoverage.textContent = isAnnular
+      ? `Cobertura solar: ~96% · Anillo visible (7m 29s)`
+      : `Cobertura solar estimada: ~${coverage}%`;
+
+    // Resaltar tick cercano
+    const ticks = document.querySelectorAll(".phase-tick");
+    let closestTick = ticks[0];
+    let minDiff = 999;
+    ticks.forEach((t) => {
+      const diff = Math.abs(Number(t.dataset.val) - pct);
+      if (diff < minDiff) {
+        minDiff = diff;
+        closestTick = t;
+      }
+      t.classList.remove("active");
+    });
+    if (closestTick) closestTick.classList.add("active");
+  }
+
+  function toggleEclipseSimPlay() {
+    if (state.eclipseSimPlaying) {
+      stopEclipseSim();
+      return;
+    }
+    state.eclipseSimPlaying = true;
+    dom.simPlayBtn.textContent = "⏸ Pausar";
+    let curVal = Number(dom.eclipseSlider.value);
+    if (curVal >= 99) curVal = 0;
+
+    state.eclipseSimTimer = setInterval(() => {
+      // Más lento cerca del Anillo de Fuego para apreciarlo
+      const step = curVal >= 43 && curVal <= 57 ? 0.35 : 1.1;
+      curVal += step;
+      if (curVal >= 100) {
+        updateEclipseSimulation(100);
+        stopEclipseSim();
+        return;
+      }
+      updateEclipseSimulation(curVal);
+    }, 45);
+  }
+
+  function stopEclipseSim() {
+    state.eclipseSimPlaying = false;
+    dom.simPlayBtn.textContent = "▶ Simular Fases";
+    if (state.eclipseSimTimer) {
+      clearInterval(state.eclipseSimTimer);
+      state.eclipseSimTimer = null;
+    }
+  }
+
+  function openEclipseModal() {
+    dom.eclipseModal.classList.remove("hidden");
+    updateEclipseSimulation(50);
+  }
+
+  function closeEclipseModal() {
+    stopEclipseSim();
+    dom.eclipseModal.classList.add("hidden");
+  }
+
+  // =========================================
+  // 7. Actualización Sincronizada en Tiempo Real
+  // =========================================
+  function formatHours(hrs) {
+    const h = Math.floor(hrs);
+    const m = Math.round((hrs - h) * 60);
+    return `${h}h ${String(m).padStart(2, "0")}m`;
+  }
+
+  function formatCoords(lat, lng) {
+    return `${Math.abs(lat).toFixed(2)}°S · ${Math.abs(lng).toFixed(2)}°W`;
+  }
+
+  function updateVisualsForProgress(t, panMap = false) {
+    state.progress = Math.min(1, Math.max(0, t));
+    const current = getStateAtProgress(state.progress);
+
+    travelerMarker.setLatLng([current.lat, current.lng]);
+    const beaconEl = travelerMarker.getElement();
+    if (current.mode !== lastBeaconMode || !beaconEl) {
+      lastBeaconMode = current.mode;
+      travelerMarker.setIcon(
+        L.divIcon({
+          className: "traveler-marker-host",
+          html: createBeaconHtml(current.mode, current.km, current.dateLabel),
+          iconSize: [44, 44],
+          iconAnchor: [22, 22]
+        })
+      );
+    } else {
+      const tagNode = beaconEl.querySelector(".beacon-tag");
+      if (tagNode) {
+        const prefix =
+          current.mode === "ferry"
+            ? "BARCAZA"
+            : current.mode === "trek"
+            ? "QUEULAT"
+            : current.dateLabel.split("·")[0].trim().toUpperCase();
+        tagNode.textContent = `${prefix} · ${Math.round(current.km)} km`;
+      }
+    }
+
+    const traveledCoords = [];
+    for (let i = 0; i < routeSamples.length; i++) {
+      if (routeSamples[i].t <= state.progress) {
+        traveledCoords.push([routeSamples[i].lat, routeSamples[i].lng]);
+      } else {
+        break;
+      }
+    }
+    traveledCoords.push([current.lat, current.lng]);
+    progressGlowLine.setLatLngs(traveledCoords);
+
+    dom.hudDate.textContent = current.dateLabel;
+    dom.hudLegName.textContent = current.legTitle;
+    dom.hudCoords.textContent = formatCoords(current.lat, current.lng);
+
+    dom.hudModeBadge.className = `mode-badge ${current.mode}`;
+    dom.hudModeText.textContent =
+      current.mode === "ferry"
+        ? "Barcaza Fiordo"
+        : current.mode === "trek"
+        ? "Trekking Glaciar"
+        : "Ruta Terrestre";
+
+    dom.odoKm.textContent = Math.round(current.km);
+    dom.odoTime.textContent = formatHours(current.hrs);
+    dom.odoElev.textContent = `${Math.round(current.elev)} m s.n.m.`;
+    dom.odoPct.textContent = `${Math.round(state.progress * 100)}%`;
+
+    dom.playhead.style.left = `${state.progress * 100}%`;
+    const clipRect = document.getElementById("progressClipRect");
+    if (clipRect) {
+      clipRect.setAttribute("width", (state.progress * 1000).toFixed(1));
+    }
+
+    const newMilestoneIdx = findClosestMilestoneIndex(state.progress);
+    if (newMilestoneIdx !== state.activeMilestoneIdx) {
+      state.activeMilestoneIdx = newMilestoneIdx;
+      renderActiveMilestoneCard(newMilestoneIdx);
+    }
+
+    if (panMap && state.followCamera) {
+      map.panTo([current.lat, current.lng], { animate: false });
+    }
+  }
+
+  // =========================================
+  // 8. Motor de Animación
+  // =========================================
+  function setPlaying(playing) {
+    state.isPlaying = playing;
+    dom.playPauseBtn.classList.toggle("playing", playing);
+    dom.playIcon.classList.toggle("hidden", playing);
+    dom.pauseIcon.classList.toggle("hidden", !playing);
+    dom.playBtnLabel.textContent = playing
+      ? "Pausar"
+      : state.progress >= 0.998
+      ? "Reiniciar Viaje"
+      : "Iniciar Viaje";
+
+    if (playing) {
+      if (state.progress >= 0.998) updateVisualsForProgress(0, false);
+      if (state.followCamera && map.getZoom() < 8) {
+        const cur = getStateAtProgress(state.progress);
+        map.flyTo([cur.lat, cur.lng], 9, { duration: 0.75 });
+      }
+      state.lastFrameTime = performance.now();
+      requestAnimationFrame(animationTick);
+    }
+  }
+
+  function animationTick(now) {
+    if (!state.isPlaying) return;
+    const dtSec = Math.min(0.1, (now - (state.lastFrameTime || now)) / 1000);
+    state.lastFrameTime = now;
+
+    const baseRatePerSec = 1 / 48;
+    const nextProgress = state.progress + dtSec * baseRatePerSec * state.speed;
+
+    if (nextProgress >= 1) {
+      updateVisualsForProgress(1, true);
+      setPlaying(false);
+      return;
+    }
+
+    updateVisualsForProgress(nextProgress, true);
+    requestAnimationFrame(animationTick);
+  }
+
+  function jumpToMilestone(idx, fly = true) {
+    const safeIdx = Math.max(0, Math.min(DATA.milestones.length - 1, idx));
+    const m = DATA.milestones[safeIdx];
+    state.activeMilestoneIdx = safeIdx;
+    updateVisualsForProgress(m.t, false);
+    renderActiveMilestoneCard(safeIdx);
+
+    // Mostrar la fecha exacta del hito si es el eclipse
+    if (m.mode === "eclipse") {
+      dom.hudDate.textContent = "Sáb 6 Feb · 11:51";
+      dom.hudLegName.textContent = "Eclipse Solar Anular · Futaleufú";
+      dom.hudModeBadge.className = "mode-badge eclipse";
+      dom.hudModeText.textContent = "Anillo de Fuego";
+    }
+
+    if (fly) {
+      const targetZoom = m.mode === "eclipse" || m.mode === "trek" ? 11 : 10;
+      map.flyTo(m.coords, Math.max(map.getZoom(), targetZoom), { duration: 0.85 });
+    }
+  }
+
+  function setFollowCamera(enabled) {
+    state.followCamera = enabled;
+    dom.followToggleBtn.classList.toggle("active", enabled);
+    if (enabled) {
+      const cur = getStateAtProgress(state.progress);
+      map.flyTo([cur.lat, cur.lng], Math.max(map.getZoom(), 9), { duration: 0.65 });
+    }
+  }
+
+  // =========================================
+  // 9. Eventos e Interacciones
+  // =========================================
+  dom.playPauseBtn.addEventListener("click", () => setPlaying(!state.isPlaying));
+
+  dom.prevStopBtn.addEventListener("click", () => {
+    setPlaying(false);
+    jumpToMilestone(state.activeMilestoneIdx - 1, true);
+  });
+
+  dom.nextStopBtn.addEventListener("click", () => {
+    setPlaying(false);
+    jumpToMilestone(state.activeMilestoneIdx + 1, true);
+  });
+
+  document.querySelectorAll(".speed-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.speed = Number(btn.dataset.speed);
+      document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  document.querySelectorAll(".layer-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const layerKey = btn.dataset.layer;
+      if (layerKey === state.activeLayer || !baseLayers[layerKey]) return;
+      map.removeLayer(baseLayers[state.activeLayer]);
+      baseLayers[layerKey].addTo(map);
+      state.activeLayer = layerKey;
+      document.querySelectorAll(".layer-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  dom.toggleSidebarBtn.addEventListener("click", () => {
+    dom.sidebar.classList.toggle("collapsed");
+  });
+
+  dom.fitAllBtn.addEventListener("click", () => {
+    setPlaying(false);
+    fitFullRoute();
+  });
+
+  dom.followToggleBtn.addEventListener("click", () => {
+    setFollowCamera(!state.followCamera);
+  });
+
+  document.getElementById("zoomInBtn").addEventListener("click", () => map.zoomIn());
+  document.getElementById("zoomOutBtn").addEventListener("click", () => map.zoomOut());
+
+  // Scrubber altimétrico
+  function progressFromClientX(clientX) {
+    const rect = dom.scrubber.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  }
+
+  dom.scrubber.addEventListener("pointerdown", (e) => {
+    state.isDraggingScrubber = true;
+    dom.scrubber.setPointerCapture(e.pointerId);
+    setPlaying(false);
+    updateVisualsForProgress(progressFromClientX(e.clientX), true);
+  });
+
+  dom.scrubber.addEventListener("pointermove", (e) => {
+    const t = progressFromClientX(e.clientX);
+    const info = getStateAtProgress(t);
+    dom.scrubberTooltip.classList.remove("hidden");
+    dom.scrubberTooltip.style.left = `${t * 100}%`;
+    dom.scrubberTooltip.textContent = `${info.dateLabel} · ${Math.round(info.km)} km · ${
+      info.mode === "ferry" ? "⚓ Barcaza" : `${Math.round(info.elev)}m`
+    }`;
+    if (state.isDraggingScrubber) {
+      updateVisualsForProgress(t, true);
+    }
+  });
+
+  dom.scrubber.addEventListener("pointerup", (e) => {
+    if (state.isDraggingScrubber) {
+      state.isDraggingScrubber = false;
+      dom.scrubber.releasePointerCapture(e.pointerId);
+    }
+  });
+
+  dom.scrubber.addEventListener("pointerleave", () => {
+    if (!state.isDraggingScrubber) dom.scrubberTooltip.classList.add("hidden");
+  });
+
+  // Modales (Eclipse + Guía/Itinerario)
+  dom.openEclipseBtn.addEventListener("click", openEclipseModal);
+  dom.cardEclipseCta.addEventListener("click", openEclipseModal);
+  dom.closeEclipseBtn.addEventListener("click", closeEclipseModal);
+  dom.eclipseModal.addEventListener("click", (e) => {
+    if (e.target === dom.eclipseModal) closeEclipseModal();
+  });
+
+  dom.eclipseSlider.addEventListener("input", (e) => {
+    stopEclipseSim();
+    updateEclipseSimulation(e.target.value);
+  });
+  dom.simPlayBtn.addEventListener("click", toggleEclipseSimPlay);
+  document.querySelectorAll(".phase-tick").forEach((tick) => {
+    tick.addEventListener("click", () => {
+      stopEclipseSim();
+      updateEclipseSimulation(tick.dataset.val);
+    });
+  });
+
+  dom.viewPlanBtn.addEventListener("click", () => setSidebarMode("plan"));
+  dom.viewMilestonesBtn.addEventListener("click", () => setSidebarMode("milestones"));
+  dom.expandFullPlanBtn.addEventListener("click", () => dom.guideModal.classList.remove("hidden"));
+  dom.printPlanBtn.addEventListener("click", () => window.print());
+
+  dom.openGuideBtn.addEventListener("click", () => dom.guideModal.classList.remove("hidden"));
+  dom.closeGuideBtn.addEventListener("click", () => dom.guideModal.classList.add("hidden"));
+  dom.guideModal.addEventListener("click", (e) => {
+    if (e.target === dom.guideModal) dom.guideModal.classList.add("hidden");
+  });
+
+  // Atajos de teclado
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (e.code === "Escape") {
+      closeEclipseModal();
+      dom.guideModal.classList.add("hidden");
+      return;
+    }
+    if (e.code === "Space") {
+      e.preventDefault();
+      setPlaying(!state.isPlaying);
+    } else if (e.code === "ArrowRight") {
+      setPlaying(false);
+      jumpToMilestone(state.activeMilestoneIdx + 1, true);
+    } else if (e.code === "ArrowLeft") {
+      setPlaying(false);
+      jumpToMilestone(state.activeMilestoneIdx - 1, true);
+    }
+  });
+
+  // =========================================
+  // 10. Arranque Inicial
+  // =========================================
+  renderDayTabs();
+  renderElevationProfileSvg();
+  renderMilestoneList();
+  renderDailyPlanner();
+  renderActiveMilestoneCard(0);
+  renderModalsContent();
+  updateVisualsForProgress(0, false);
+
+  setTimeout(() => fitFullRoute(), 150);
+})();

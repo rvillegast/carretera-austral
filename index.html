@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carretera Austral · Expedición Eclipse 3–8 Febrero 2027</title>
+  <meta name="description" content="Mapa dinámico e interactivo del viaje por la Carretera Austral (3 al 8 de febrero 2027): Puerto Montt, Hornopirén, Ruta Bimodal 10 AM, Eclipse Solar Anular en Futaleufú, Puyuhuapi y Ventisquero Colgante." />
+
+  <!-- Tipografías editoriales y técnicas -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Mapa Interactivo Principal -->
+    <main class="map-viewport" aria-label="Mapa interactivo de la Carretera Austral">
+      <div id="map" class="leaflet-container-main"></div>
+
+      <!-- Barra Superior Flotante (HUD) -->
+      <header class="top-hud">
+        <div class="brand-cluster">
+          <button id="toggleSidebarBtn" class="icon-btn" title="Mostrar u ocultar bitácora" aria-label="Alternar panel lateral">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <line x1="9" y1="3" x2="9" y2="21"></line>
+            </svg>
+          </button>
+          <div class="brand-text">
+            <div class="brand-eyebrow">
+              <span class="pulse-dot"></span>
+              <span>3 – 8 FEB 2027 · RUTA 7 &amp; ECLIPSE ANULAR</span>
+            </div>
+            <h1>Expedición Carretera Austral</h1>
+          </div>
+        </div>
+
+        <div class="hud-telemetry" aria-label="Telemetría en vivo">
+          <div class="telemetry-pill compact">
+            <span class="t-label">FECHA</span>
+            <span id="hudDate" class="t-value date-accent mono">Mié 3 Feb</span>
+          </div>
+          <div class="telemetry-pill">
+            <span class="t-label">TRAMO ACTUAL</span>
+            <span id="hudLegName" class="t-value">Puerto Montt → Caleta La Arena</span>
+          </div>
+          <div class="telemetry-pill compact">
+            <span class="t-label">MODO</span>
+            <span id="hudModeBadge" class="mode-badge road">
+              <span class="mode-dot"></span>
+              <span id="hudModeText">Ruta Terrestre</span>
+            </span>
+          </div>
+          <div class="telemetry-pill compact hide-lg">
+            <span class="t-label">COORDENADAS</span>
+            <span id="hudCoords" class="t-value mono">41.47°S · 72.94°W</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <div class="layer-switcher" role="group" aria-label="Estilo de mapa">
+            <button class="layer-btn active" data-layer="topo">Relieve</button>
+            <button class="layer-btn" data-layer="satellite">Satélite</button>
+            <button class="layer-btn" data-layer="dark">Oscuro</button>
+          </div>
+          <button id="openEclipseBtn" class="eclipse-btn" title="Ver simulador y horarios del Eclipse Solar Anular del 6 de febrero 2027">
+            <span class="eclipse-ring-icon"></span>
+            <span>Eclipse 6 Feb</span>
+          </button>
+          <button id="openGuideBtn" class="guide-btn">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span>Planificación 3–8 Feb</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Controles Flotantes del Mapa (Derecha) -->
+      <aside class="map-controls-right" aria-label="Controles de cámara">
+        <button id="fitAllBtn" class="map-fab" title="Ver toda la ruta">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+          </svg>
+          <span>Ruta completa</span>
+        </button>
+        <button id="followToggleBtn" class="map-fab active" title="Seguir automáticamente al vehículo">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path>
+          </svg>
+          <span>Seguir cámara</span>
+        </button>
+        <div class="zoom-stack" role="group" aria-label="Zoom del mapa">
+          <button id="zoomInBtn" class="zoom-btn" title="Acercar" aria-label="Acercar mapa">+</button>
+          <button id="zoomOutBtn" class="zoom-btn" title="Alejar" aria-label="Alejar mapa">−</button>
+        </div>
+        <div class="map-legend">
+          <div class="legend-item"><span class="line-swatch road-1"></span> Mié 3 · Hornopirén</div>
+          <div class="legend-item"><span class="line-swatch ferry"></span> Jue 4 · Barcazas 10 AM</div>
+          <div class="legend-item"><span class="line-swatch road-2"></span> Jue 4 · Hacia Futaleufú</div>
+          <div class="legend-item"><span class="line-swatch eclipse"></span> Sáb 6 · Eclipse Anular</div>
+          <div class="legend-item"><span class="line-swatch road-3"></span> Dom 7 · Puyuhuapi</div>
+          <div class="legend-item"><span class="line-swatch trek"></span> Lun 8 · Ventisquero</div>
+        </div>
+      </aside>
+
+      <!-- Panel Lateral Izquierdo: Bitácora por Fechas -->
+      <aside id="sidebar" class="expedition-sidebar" aria-label="Bitácora del viaje">
+        <!-- Selector Calendario Día a Día -->
+        <div id="dayTabs" class="day-tabs" role="tablist" aria-label="Días del viaje"></div>
+
+        <!-- Selector de Vista del Panel: Planificación vs Hitos/Fotos -->
+        <div class="sidebar-mode-bar" role="tablist" aria-label="Vista del panel lateral">
+          <button id="viewPlanBtn" class="sidebar-mode-btn active" role="tab" aria-selected="true">
+            <span>📅 Planificación por Día</span>
+          </button>
+          <button id="viewMilestonesBtn" class="sidebar-mode-btn" role="tab" aria-selected="false">
+            <span>🗺️ Hitos y Fotos</span>
+          </button>
+        </div>
+
+        <!-- Vista A: Planificación Horaria Día a Día (por defecto) -->
+        <section id="plannerView" class="planner-view" aria-label="Planificación horaria de los días">
+          <div class="planner-progress-bar">
+            <span id="plannerProgressLabel">0 / 34 actividades listas</span>
+            <button id="expandFullPlanBtn" class="mini-link-btn" title="Ver planificación completa en pantalla grande">Ver completa ↗</button>
+          </div>
+          <div id="dailyPlanContainer" class="daily-plan-scroll"></div>
+        </section>
+
+        <!-- Vista B: Tarjeta Destacada e Itinerario de Hitos -->
+        <div id="milestonesView" class="milestones-view hidden">
+          <!-- Tarjeta Destacada del Hito Actual -->
+          <section id="activeMilestoneCard" class="featured-card" aria-live="polite">
+          <div class="featured-media">
+            <img id="cardImage" src="assets/stage1-hornopiren.jpg" alt="Paisaje de la Carretera Austral" />
+            <div class="media-overlay"></div>
+            <div class="media-badges">
+              <span id="cardStageBadge" class="stage-pill">Mié 3 Feb</span>
+              <span id="cardRegionBadge" class="region-pill">Región de Los Lagos</span>
+            </div>
+            <div class="media-title-wrap">
+              <span id="cardTag" class="card-tag">Mié 3 Feb · Km 0 Inicio Ruta 7</span>
+              <h2 id="cardTitle">Puerto Montt</h2>
+            </div>
+          </div>
+
+          <div class="featured-body">
+            <div class="card-metrics">
+              <div class="metric">
+                <span class="m-label">Acumulado</span>
+                <span id="cardKm" class="m-val mono">0 km</span>
+              </div>
+              <div class="metric">
+                <span class="m-label">Altitud</span>
+                <span id="cardElev" class="m-val mono">14 m</span>
+              </div>
+              <div class="metric">
+                <span class="m-label">Actividad</span>
+                <span id="cardMode" class="m-val">Terrestre</span>
+              </div>
+            </div>
+
+            <p id="cardSummary" class="card-summary"></p>
+
+            <div class="card-highlights" id="cardHighlights"></div>
+
+            <button id="cardEclipseCta" class="card-eclipse-cta hidden">
+              <span class="eclipse-ring-icon"></span>
+              <span>Abrir Simulador del Eclipse (10:22 – 13:34 hrs)</span>
+            </button>
+
+            <div id="cardTipBox" class="card-tip">
+              <span class="tip-icon">★</span>
+              <p id="cardTip"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Lista Interactiva de Hitos -->
+        <div class="timeline-header">
+          <h3>Bitácora 3 – 8 Febrero 2027</h3>
+          <span id="timelineCount" class="mono">12 hitos</span>
+        </div>
+        <ol id="milestoneList" class="milestone-list"></ol>
+        </div>
+      </aside>
+
+      <!-- Consola Inferior: Simulador Dinámico y Perfil Altimétrico -->
+      <section class="playback-deck" aria-label="Simulador dinámico de ruta">
+        <div class="playback-top-row">
+          <div class="playback-controls">
+            <button id="prevStopBtn" class="ctrl-btn" title="Hito anterior (←)" aria-label="Hito anterior">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"></path>
+              </svg>
+            </button>
+            <button id="playPauseBtn" class="play-btn" title="Iniciar o pausar viaje (Espacio)" aria-label="Reproducir viaje">
+              <svg id="playIcon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M8 5v14l11-7z"></path>
+              </svg>
+              <svg id="pauseIcon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" class="hidden">
+                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path>
+              </svg>
+              <span id="playBtnLabel">Iniciar Viaje</span>
+            </button>
+            <button id="nextStopBtn" class="ctrl-btn" title="Siguiente hito (→)" aria-label="Siguiente hito">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"></path>
+              </svg>
+            </button>
+
+            <div class="speed-pills" role="group" aria-label="Velocidad de simulación">
+              <button class="speed-btn" data-speed="0.5">0.5×</button>
+              <button class="speed-btn active" data-speed="1">1×</button>
+              <button class="speed-btn" data-speed="2.5">2.5×</button>
+              <button class="speed-btn" data-speed="5">5×</button>
+            </div>
+          </div>
+
+          <div class="live-odometer">
+            <div class="odo-item">
+              <span class="odo-label">DISTANCIA</span>
+              <span class="odo-value mono"><strong id="odoKm">0</strong> / 612 km</span>
+            </div>
+            <div class="odo-item">
+              <span class="odo-label">TRASLADO EST.</span>
+              <span id="odoTime" class="odo-value mono">0h 00m</span>
+            </div>
+            <div class="odo-item">
+              <span class="odo-label">ALTITUD</span>
+              <span id="odoElev" class="odo-value mono">14 m s.n.m.</span>
+            </div>
+            <div class="odo-item hide-sm">
+              <span class="odo-label">AVANCE</span>
+              <span id="odoPct" class="odo-value mono">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Perfil Altimétrico y Scrubber Interactivo -->
+        <div class="scrubber-wrap" id="elevationScrubber" title="Arrastra o haz clic para moverte por cualquier punto de la ruta">
+          <svg id="elevationSvg" class="elevation-svg" viewBox="0 0 1000 58" preserveAspectRatio="none"></svg>
+          <div id="scrubberPlayhead" class="scrubber-playhead" style="left: 0%;">
+            <div class="playhead-knob"></div>
+          </div>
+          <div id="scrubberHoverTooltip" class="scrubber-tooltip hidden"></div>
+          <div class="scrubber-axis-labels">
+            <span>Mié 3 · Pto. Montt</span>
+            <span>Hornopirén</span>
+            <span class="ferry-label">⚓ Jue 4 · 10 AM Bimodal</span>
+            <span class="eclipse-label">☀️ Sáb 6 · Eclipse Futaleufú</span>
+            <span>Dom 7 · Puyuhuapi</span>
+            <span>Lun 8 · Queulat</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal 1: Simulador e Información del Eclipse Solar Anular (6 Feb 2027) -->
+  <div id="eclipseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="eclipseModalTitle">
+    <div class="modal-panel eclipse-modal-panel">
+      <div class="modal-header eclipse-header">
+        <div>
+          <span class="modal-eyebrow eclipse-eyebrow">EVENTO ASTRONÓMICO · SÁBADO 6 DE FEBRERO 2027</span>
+          <h2 id="eclipseModalTitle">Eclipse Solar Anular «Anillo de Fuego» en Futaleufú</h2>
+        </div>
+        <button id="closeEclipseBtn" class="icon-btn" aria-label="Cerrar simulador de eclipse">✕</button>
+      </div>
+
+      <div class="modal-content">
+        <!-- Visualizador Interactivo del Eclipse -->
+        <div class="eclipse-stage-box">
+          <div class="eclipse-sky" id="eclipseSky">
+            <div class="eclipse-stars"></div>
+            <div class="sun-corona" id="sunCorona"></div>
+            <div class="sun-disc" id="sunDisc"></div>
+            <div class="moon-disc" id="moonDisc"></div>
+            <div class="eclipse-live-badge">
+              <span id="simPhaseLabel" class="sim-phase-title">Máximo · Anillo de Fuego</span>
+              <span id="simClock" class="sim-clock mono">11:55 hrs CLST</span>
+              <span id="simCoverage" class="sim-cov mono">Cobertura solar: ~96%</span>
+            </div>
+          </div>
+
+          <div class="eclipse-sim-controls">
+            <button id="simPlayBtn" class="play-btn eclipse-play-btn">▶ Simular Fases</button>
+            <input id="eclipseSlider" type="range" min="0" max="100" step="0.5" value="50" aria-label="Línea de tiempo del eclipse" />
+          </div>
+          <div class="eclipse-phase-ticks">
+            <button class="phase-tick" data-val="0"><strong>10:22</strong><span>Inicio parcial</span></button>
+            <button class="phase-tick" data-val="46"><strong>11:51</strong><span>Inicia Anillo</span></button>
+            <button class="phase-tick active" data-val="50"><strong>11:55</strong><span>Máximo (96%)</span></button>
+            <button class="phase-tick" data-val="54"><strong>11:59</strong><span>Fin Anillo</span></button>
+            <button class="phase-tick" data-val="100"><strong>13:34</strong><span>Fin parcial</span></button>
+          </div>
+        </div>
+
+        <div class="summary-stats-grid">
+          <div class="stat-box eclipse-stat">
+            <span class="stat-num mono">7m 29s</span>
+            <span class="stat-desc">Duración del Anillo de Fuego (de las más largas del mundo)</span>
+          </div>
+          <div class="stat-box eclipse-stat">
+            <span class="stat-num mono">11:55 hrs</span>
+            <span class="stat-desc">Máximo del eclipse (Hora de Verano Chile, UTC-3)</span>
+          </div>
+          <div class="stat-box eclipse-stat">
+            <span class="stat-num mono">~96%</span>
+            <span class="stat-desc">Cobertura del disco solar (Magnitud 0,93 · Línea Central)</span>
+          </div>
+          <div class="stat-box eclipse-stat">
+            <span class="stat-num mono">3h 12m</span>
+            <span class="stat-desc">Duración total del fenómeno (10:22 a 13:34 hrs)</span>
+          </div>
+        </div>
+
+        <div class="eclipse-two-col">
+          <div class="eclipse-info-card">
+            <h4>Mejores lugares en Futaleufú</h4>
+            <ul id="eclipseSpotsList"></ul>
+          </div>
+          <div class="eclipse-safety-card">
+            <h4>⚠️ Seguridad Ocular Obligatoria</h4>
+            <p id="eclipseSafetyText"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Itinerario 3–8 Feb, Barcazas y Alertas CONAF -->
+  <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <span class="modal-eyebrow">PLANIFICACIÓN COMPLETA · 3 AL 8 DE FEBRERO 2027</span>
+          <h2 id="guideModalTitle">Planificación Día a Día, Barcazas y Alertas</h2>
+        </div>
+        <div class="modal-header-actions">
+          <button id="printPlanBtn" class="print-btn" title="Imprimir o guardar como PDF">🖨️ Imprimir / PDF</button>
+          <button id="closeGuideBtn" class="icon-btn" aria-label="Cerrar guía">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-content">
+        <div class="summary-stats-grid">
+          <div class="stat-box">
+            <span class="stat-num mono">6 días</span>
+            <span class="stat-desc">Miércoles 3 al Lunes 8 de febrero 2027</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num mono">612 km</span>
+            <span class="stat-desc">540 km terrestres + 72 km fiordos (incluye Queulat)</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num mono">3 Barcazas</span>
+            <span class="stat-desc">Reloncaví (Mié 3) + Bimodal 10:00 AM (Jue 4)</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num mono">☀️ 6 Feb</span>
+            <span class="stat-desc">Eclipse Solar Anular en línea central de Futaleufú</span>
+          </div>
+        </div>
+
+        <h3 class="modal-section-title">Planificación Horaria Completa (Mié 3 – Lun 8 Feb 2027)</h3>
+        <div id="dailyScheduleList" class="modal-plan-grid"></div>
+
+        <h3 class="modal-section-title">Detalle de tus 3 Cruces en Barcaza</h3>
+        <div id="ferryGuideList" class="ferry-cards"></div>
+
+        <div class="alert-callout">
+          <strong>⚠️ Atención Lunes 8 de Febrero (Parque Nacional Queulat — Ventisquero Colgante):</strong>
+          Según la normativa habitual de CONAF, el Parque Nacional Queulat abre de <strong>martes a domingo</strong> (09:00–16:30, último ingreso 14:30) y exige compra anticipada en <em>pasesparques.cl</em> (no venden en portería). Verifica con anticipación si CONAF abrirá excepcionalmente el lunes 8 de febrero en temporada estival; de mantenerse cerrado el lunes, considera ingresar el <strong>domingo 7 antes de las 14:30</strong> (saliendo temprano de Futaleufú) o mover el trekking al <strong>martes 9</strong>.
+        </div>
+
+        <div class="fuel-callout">
+          <strong>Checklist de ruta:</strong> Carga bencina en <em>Puerto Montt, Hornopirén, Chaitén, Futaleufú y La Junta</em>. Lleva tus lentes certificados <strong>ISO 12312-2</strong> para el eclipse, calzado impermeable para Queulat y mapas offline descargados (sin señal en Fiordo Comau, Pumalín ni Queulat).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="route-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
