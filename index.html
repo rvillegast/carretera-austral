@@ -94,6 +94,9 @@
         <span id="mobileChipLeg" class="mobile-chip-leg">Puerto Montt → Caleta La Arena</span>
       </div>
 
+      <!-- Barra Flotante de Capas de Puntos de Interés (POIs) sobre el Mapa -->
+      <div id="mapPoiBar" class="map-poi-bar" role="group" aria-label="Mostrar puntos de interés en el mapa"></div>
+
       <!-- Controles Flotantes del Mapa (Derecha) -->
       <aside class="map-controls-right" aria-label="Controles de cámara">
         <button id="fitAllBtn" class="map-fab" title="Ver toda la ruta">
@@ -128,15 +131,46 @@
         <!-- Selector Calendario Día a Día -->
         <div id="dayTabs" class="day-tabs" role="tablist" aria-label="Días del viaje"></div>
 
-        <!-- Selector de Vista del Panel: Hitos y Tarjetas (por defecto) vs Planificación -->
-        <div class="sidebar-mode-bar" role="tablist" aria-label="Vista del panel lateral">
+        <!-- Selector de Vista del Panel: Hitos, Planificación y Puntos de Interés -->
+        <div class="sidebar-mode-bar three-cols" role="tablist" aria-label="Vista del panel lateral">
           <button id="viewMilestonesBtn" class="sidebar-mode-btn active" role="tab" aria-selected="true">
-            <span>🗺️ Hitos y Tarjetas</span>
+            <span>🗺️ Tarjetas</span>
           </button>
           <button id="viewPlanBtn" class="sidebar-mode-btn" role="tab" aria-selected="false">
-            <span>📅 Planificación por Día</span>
+            <span>📅 Plan</span>
+          </button>
+          <button id="viewPoisBtn" class="sidebar-mode-btn" role="tab" aria-selected="false">
+            <span>⛽ Puntos</span>
           </button>
         </div>
+
+        <!-- Vista C: Puntos de Interés (Copec, Súper, Fotos, Termas) + Calculadora Bencina -->
+        <section id="poisView" class="pois-view hidden" aria-label="Puntos de interés y combustible">
+          <div class="fuel-calc-box">
+            <div class="fuel-calc-top">
+              <div>
+                <span class="fuel-eyebrow">⛽ CÁLCULO BENCINA · SOLO TIERRA</span>
+                <div class="fuel-total-line">
+                  <strong id="fuelTotalLiters" class="mono">49 L</strong>
+                  <span>para <strong>540 km</strong> manejados</span>
+                </div>
+              </div>
+              <label class="kml-input-wrap">
+                <span>Rendimiento</span>
+                <div class="kml-stepper">
+                  <input id="kmlInput" type="number" min="4" max="30" step="0.5" value="11" class="mono" aria-label="Rendimiento en kilómetros por litro" />
+                  <span class="mono">km/L</span>
+                </div>
+              </label>
+            </div>
+            <div id="fuelLongestLeg" class="fuel-sub-note">
+              Tramo más largo entre Copec: Chaitén → Futaleufú (153 km · ~14 L). Margen +15% ripio: ~56 L.
+            </div>
+          </div>
+
+          <div id="poiFilterChips" class="poi-filter-chips" role="group" aria-label="Filtrar puntos de interés"></div>
+          <div id="poiListContainer" class="poi-list-scroll"></div>
+        </section>
 
         <!-- Vista A: Planificación Horaria Día a Día -->
         <section id="plannerView" class="planner-view hidden" aria-label="Planificación horaria de los días">
@@ -175,7 +209,7 @@
           <div class="featured-body">
             <div class="card-metrics">
               <div class="metric">
-                <span class="m-label">Acumulado</span>
+                <span class="m-label">Tierra acum.</span>
                 <span id="cardKm" class="m-val mono">0 km</span>
               </div>
               <div class="metric">
@@ -252,8 +286,8 @@
 
           <div class="live-odometer">
             <div class="odo-item">
-              <span class="odo-label">DISTANCIA</span>
-              <span class="odo-value mono"><strong id="odoKm">0</strong> / 612 km</span>
+              <span class="odo-label">SOLO TIERRA (BENCINA)</span>
+              <span class="odo-value mono"><strong id="odoKm">0</strong> / 540 km</span>
             </div>
             <div class="odo-item">
               <span class="odo-label">TRASLADO EST.</span>
@@ -289,9 +323,9 @@
       </section>
 
       <!-- Barra de Navegación Inferior Nativa (Solo Móvil) -->
-      <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Navegación móvil">
+      <nav id="mobileBottomNav" class="mobile-bottom-nav five-tabs" aria-label="Navegación móvil">
         <button class="mobile-nav-btn active" data-mobile-tab="map">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
             <line x1="8" y1="2" x2="8" y2="18"></line>
             <line x1="16" y1="6" x2="16" y2="22"></line>
@@ -299,7 +333,7 @@
           <span>Mapa</span>
         </button>
         <button class="mobile-nav-btn" data-mobile-tab="milestones">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
             <circle cx="8.5" cy="8.5" r="1.5"></circle>
             <polyline points="21 15 16 10 5 21"></polyline>
@@ -307,7 +341,7 @@
           <span>Tarjetas</span>
         </button>
         <button class="mobile-nav-btn" data-mobile-tab="plan">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
             <line x1="16" y1="2" x2="16" y2="6"></line>
             <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -315,8 +349,15 @@
           </svg>
           <span>Plan</span>
         </button>
+        <button class="mobile-nav-btn" data-mobile-tab="pois">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <span>Puntos</span>
+        </button>
         <button class="mobile-nav-btn" data-mobile-tab="guide">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 17l10 5 10-5"></path>
             <path d="M2 12l10 5 10-5"></path>
             <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
@@ -420,8 +461,8 @@
             <span class="stat-desc">Miércoles 3 al Lunes 8 de febrero 2027</span>
           </div>
           <div class="stat-box">
-            <span class="stat-num mono">612 km</span>
-            <span class="stat-desc">540 km terrestres + 72 km fiordos (incluye Queulat)</span>
+            <span class="stat-num mono">540 km</span>
+            <span class="stat-desc">Solo manejo en tierra (bencina) · +72 km en 3 barcazas</span>
           </div>
           <div class="stat-box">
             <span class="stat-num mono">3 Barcazas</span>

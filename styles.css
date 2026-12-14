@@ -1599,6 +1599,9 @@ body {
   background: rgba(5, 11, 15, 0.55);
   flex-shrink: 0;
 }
+.sidebar-mode-bar.three-cols {
+  grid-template-columns: repeat(3, 1fr);
+}
 .sidebar-mode-btn {
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.03);
@@ -2016,6 +2019,322 @@ body {
   .slot-time { color: #0369a1 !important; }
 }
 
+/* =========================================
+   Floating Map POI Filter Bar, Pins & POIs View
+   ========================================= */
+.map-poi-bar {
+  position: absolute;
+  top: 86px;
+  left: 430px;
+  z-index: 545;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 13px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-hud);
+  transition: left 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.expedition-sidebar.collapsed ~ .map-poi-bar,
+.map-poi-bar.sidebar-collapsed {
+  left: 14px;
+}
+
+.map-poi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+.map-poi-chip:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+.map-poi-chip.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--poi-color, #2dd4bf);
+  box-shadow: 0 0 0 1px var(--poi-color, #2dd4bf) inset;
+}
+.poi-count-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  opacity: 0.78;
+}
+
+/* Custom POI Map Pins */
+.poi-marker-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.poi-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  background: #0d1821;
+  border: 2px solid #ef4444;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+  transition: transform 0.18s ease;
+}
+.poi-pin:hover {
+  transform: scale(1.18);
+}
+.poi-pin.cat-copec { border-color: #ef4444; background: #260b0f; }
+.poi-pin.cat-market { border-color: #10b981; background: #072219; }
+.poi-pin.cat-photo { border-color: #f59e0b; background: #241906; }
+.poi-pin.cat-termas { border-color: #ec4899; background: #260a1a; }
+
+/* Dark Editorial Leaflet Popup for POIs */
+.poi-popup .leaflet-popup-content-wrapper {
+  background: rgba(10, 18, 24, 0.96);
+  color: #f1f5f9;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+}
+.poi-popup .leaflet-popup-tip {
+  background: rgba(10, 18, 24, 0.96);
+}
+.poi-popup .leaflet-popup-content {
+  margin: 11px 13px;
+  font-family: var(--font-sans);
+  min-width: 210px;
+}
+.poi-pop-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #5eead4;
+  margin-bottom: 3px;
+}
+.poi-pop-title {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+.poi-pop-addr {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 5px;
+}
+.poi-pop-desc {
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #cbd5e1;
+}
+
+/* POIs Sidebar View + Fuel Calculator */
+.pois-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fuel-calc-box {
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(245, 158, 11, 0.08));
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.fuel-calc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fuel-eyebrow {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fca5a5;
+  margin-bottom: 2px;
+}
+.fuel-total-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  color: #e2e8f0;
+}
+.fuel-total-line strong.mono {
+  font-size: 20px;
+  color: #fbbf24;
+}
+.kml-input-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 9.5px;
+  color: var(--text-secondary);
+}
+.kml-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(9, 18, 22, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  padding: 3px 7px;
+}
+.kml-stepper input {
+  width: 42px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+  outline: none;
+}
+.kml-stepper span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.fuel-sub-note {
+  font-size: 10.8px;
+  line-height: 1.38;
+  color: #fde68a;
+}
+
+.poi-filter-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 5px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(0, 0, 0, 0.22);
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+.poi-filter-chips::-webkit-scrollbar { display: none; }
+
+.poi-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.poi-card {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(17, 29, 36, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  border-left: 3px solid #2dd4bf;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.poi-card:hover {
+  background: rgba(25, 42, 52, 0.94);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+.poi-card.cat-copec { border-left-color: #ef4444; }
+.poi-card.cat-market { border-left-color: #10b981; }
+.poi-card.cat-photo { border-left-color: #f59e0b; }
+.poi-card.cat-termas { border-left-color: #ec4899; }
+
+.poi-card-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+}
+.poi-card-body {
+  flex: 1;
+  min-width: 0;
+}
+.poi-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.poi-card-name {
+  font-size: 12.2px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.25;
+}
+.poi-km-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.13);
+  padding: 2px 6px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.poi-card.cat-copec .poi-km-pill {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.2);
+}
+.poi-card-addr {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.poi-card-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.poi-fuel-leg {
+  display: inline-block;
+  margin-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
 /* Mobile-only elements hidden on desktop */
 .mobile-layer-btn,
 .mobile-live-chip,
@@ -2136,6 +2455,26 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* 2b. Barra flotante de filtros POI debajo del chip en vista Mapa */
+  .map-poi-bar {
+    top: calc(106px + env(safe-area-inset-top));
+    left: 10px !important;
+    right: 60px;
+    padding: 5px 6px;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    z-index: 540;
+  }
+  .map-poi-bar::-webkit-scrollbar { display: none; }
+  .map-poi-bar.mobile-hidden {
+    display: none !important;
+  }
+  .map-poi-chip {
+    padding: 4px 8px;
+    font-size: 10.5px;
   }
 
   /* 3. Controles flotantes del mapa (compactos a la derecha) */
@@ -2327,7 +2666,7 @@ body {
     display: none !important;
   }
 
-  /* 6. Barra de Navegación Inferior Nativa (4 pestañas) */
+  /* 6. Barra de Navegación Inferior Nativa (5 pestañas) */
   .mobile-bottom-nav {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -2336,12 +2675,15 @@ body {
     right: 0;
     bottom: 0;
     height: calc(62px + env(safe-area-inset-bottom));
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     background: rgba(8, 16, 20, 0.96);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-top: 1px solid var(--border-subtle);
     z-index: 760;
+  }
+  .mobile-bottom-nav.five-tabs {
+    grid-template-columns: repeat(5, 1fr);
   }
   .mobile-nav-btn {
     display: flex;

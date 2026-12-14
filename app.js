@@ -37,13 +37,19 @@
   }
 
   const routeSamples = [];
-  let accumKm = 0;
+  let accumPathKm = 0; // Distancia total física (tierra + agua) para animar el avance t suavemente
+  let accumRoadKm = 0; // SOLO kilómetros manejados en tierra (para cálculo de bencina)
   let accumHrs = 0;
-  const totalDeclaredKm = DATA.segments.reduce((s, seg) => s + seg.distanceKm, 0);
+  const totalDeclaredPathKm = DATA.segments.reduce((s, seg) => s + seg.distanceKm, 0);
+  const totalRoadOnlyKm = DATA.segments.reduce(
+    (s, seg) => s + (seg.mode === "ferry" ? 0 : seg.distanceKm),
+    0
+  );
 
   DATA.segments.forEach((seg, segIdx) => {
     const pts = seg.coords;
     const elevs = seg.elevations;
+    const isFerry = seg.mode === "ferry";
     const subLens = [];
     let geoSum = 0;
 
@@ -61,16 +67,19 @@
         localKm += frac * seg.distanceKm;
       }
       const segFrac = seg.distanceKm > 0 ? localKm / seg.distanceKm : 0;
-      const kmNow = accumKm + localKm;
+      const pathKmNow = accumPathKm + localKm;
+      // En barcaza NO se suman kilómetros de manejo (odómetro de bencina congelado)
+      const roadKmNow = isFerry ? accumRoadKm : accumRoadKm + localKm;
       const hrsNow = accumHrs + segFrac * seg.durationHrs;
 
       routeSamples.push({
         lat: pts[i][0],
         lng: pts[i][1],
         elev: elevs[i] ?? 0,
-        km: kmNow,
+        km: roadKmNow,
+        pathKm: pathKmNow,
         hrs: hrsNow,
-        t: kmNow / totalDeclaredKm,
+        t: pathKmNow / totalDeclaredPathKm,
         segIdx,
         dayId: seg.dayId,
         dateLabel: seg.dateLabel,
@@ -81,7 +90,8 @@
       });
     }
 
-    accumKm += seg.distanceKm;
+    accumPathKm += seg.distanceKm;
+    if (!isFerry) accumRoadKm += seg.distanceKm;
     accumHrs += seg.durationHrs;
   });
 
@@ -89,19 +99,26 @@
     routeSamples[routeSamples.length - 1].t = 1;
   }
 
-  const segmentStartKm = [];
-  let runningKm = 0;
+  const segmentStartPathKm = [];
+  const segmentStartRoadKm = [];
+  let runningPathKm = 0;
+  let runningRoadKm = 0;
   DATA.segments.forEach((seg, idx) => {
-    segmentStartKm[idx] = runningKm;
-    runningKm += seg.distanceKm;
+    segmentStartPathKm[idx] = runningPathKm;
+    segmentStartRoadKm[idx] = runningRoadKm;
+    runningPathKm += seg.distanceKm;
+    if (seg.mode !== "ferry") runningRoadKm += seg.distanceKm;
   });
 
   DATA.milestones.forEach((m) => {
     const seg = DATA.segments[m.segmentIndex];
-    const kmAtMilestone =
-      segmentStartKm[m.segmentIndex] + (m.progressOffset || 0) * seg.distanceKm;
-    m.t = Math.min(1, Math.max(0, kmAtMilestone / totalDeclaredKm));
-    m.computedKm = Math.round(kmAtMilestone);
+    const offset = m.progressOffset || 0;
+    const pathAtMilestone = segmentStartPathKm[m.segmentIndex] + offset * seg.distanceKm;
+    const roadAtMilestone =
+      segmentStartRoadKm[m.segmentIndex] +
+      (seg.mode === "ferry" ? 0 : offset * seg.distanceKm);
+    m.t = Math.min(1, Math.max(0, pathAtMilestone / totalDeclaredPathKm));
+    m.computedKm = Math.round(roadAtMilestone);
   });
 
   function getStateAtProgress(t) {
@@ -166,7 +183,10 @@
     isDraggingScrubber: false,
     eclipseSimPlaying: false,
     eclipseSimTimer: null,
-    mobileTab: "map"
+    mobileTab: "map",
+    activePoiCategories: { copec: true, market: false, photo: false, termas: false },
+    poiListFilter: "all",
+    kml: 11
   };
 
   function isMobileViewport() {
@@ -233,7 +253,9 @@
     }).addTo(map);
 
     line.bindTooltip(
-      `<strong>${seg.dateLabel} · ${seg.from} → ${seg.to}</strong><br/><span style="opacity:0.8">${seg.routeLabel} · ${seg.distanceKm} km</span>`,
+      `<strong>${seg.dateLabel} · ${seg.from} → ${seg.to}</strong><br/><span style="opacity:0.8">${seg.routeLabel} · ${
+        isFerry ? `${seg.distanceKm} km navegación (0 km bencina)` : `${seg.distanceKm} km tierra`
+      }</span>`,
       { sticky: true, className: "stop-tooltip" }
     );
 
@@ -380,8 +402,16 @@
     dayTabs: document.getElementById("dayTabs"),
     viewPlanBtn: document.getElementById("viewPlanBtn"),
     viewMilestonesBtn: document.getElementById("viewMilestonesBtn"),
+    viewPoisBtn: document.getElementById("viewPoisBtn"),
     plannerView: document.getElementById("plannerView"),
     milestonesView: document.getElementById("milestonesView"),
+    poisView: document.getElementById("poisView"),
+    mapPoiBar: document.getElementById("mapPoiBar"),
+    poiFilterChips: document.getElementById("poiFilterChips"),
+    poiListContainer: document.getElementById("poiListContainer"),
+    kmlInput: document.getElementById("kmlInput"),
+    fuelTotalLiters: document.getElementById("fuelTotalLiters"),
+    fuelLongestLeg: document.getElementById("fuelLongestLeg"),
     dailyPlanContainer: document.getElementById("dailyPlanContainer"),
     plannerProgressLabel: document.getElementById("plannerProgressLabel"),
     plannerProgressFill: document.getElementById("plannerProgressFill"),
@@ -626,8 +656,8 @@
     let ferryRects = "";
     DATA.segments.forEach((seg, idx) => {
       if (seg.mode === "ferry") {
-        const startT = segmentStartKm[idx] / totalDeclaredKm;
-        const endT = (segmentStartKm[idx] + seg.distanceKm) / totalDeclaredKm;
+        const startT = segmentStartPathKm[idx] / totalDeclaredPathKm;
+        const endT = (segmentStartPathKm[idx] + seg.distanceKm) / totalDeclaredPathKm;
         const x1 = startT * W;
         const width = Math.max(4, (endT - startT) * W);
         ferryRects += `
@@ -690,12 +720,20 @@
 
   function setSidebarMode(mode) {
     const isPlan = mode === "plan";
+    const isPois = mode === "pois";
+    const isMilestones = !isPlan && !isPois;
+
     dom.plannerView.classList.toggle("hidden", !isPlan);
-    dom.milestonesView.classList.toggle("hidden", isPlan);
+    dom.milestonesView.classList.toggle("hidden", !isMilestones);
+    if (dom.poisView) dom.poisView.classList.toggle("hidden", !isPois);
+
     dom.viewPlanBtn.classList.toggle("active", isPlan);
-    dom.viewMilestonesBtn.classList.toggle("active", !isPlan);
+    dom.viewMilestonesBtn.classList.toggle("active", isMilestones);
+    if (dom.viewPoisBtn) dom.viewPoisBtn.classList.toggle("active", isPois);
+
     dom.viewPlanBtn.setAttribute("aria-selected", isPlan ? "true" : "false");
-    dom.viewMilestonesBtn.setAttribute("aria-selected", !isPlan ? "true" : "false");
+    dom.viewMilestonesBtn.setAttribute("aria-selected", isMilestones ? "true" : "false");
+    if (dom.viewPoisBtn) dom.viewPoisBtn.setAttribute("aria-selected", isPois ? "true" : "false");
   }
 
   function buildDayPlanCardHtml(dayObj, dayIndex, interactive = true) {
@@ -824,6 +862,183 @@
         if (dayId) {
           if (isMobileViewport()) setMobileTab("map");
           fitDayRoute(dayId);
+        }
+      });
+    });
+  }
+
+  // =========================================
+  // 5c. Puntos de Interés (Copec, Súper, Fotos, Termas) + Calculadora Bencina
+  // =========================================
+  const poiLayerGroups = {};
+  const poiMarkersById = {};
+
+  function initPoiMapLayers() {
+    if (!DATA.poiCategories || !DATA.pois) return;
+
+    DATA.poiCategories.forEach((cat) => {
+      poiLayerGroups[cat.id] = L.layerGroup();
+      if (state.activePoiCategories[cat.id]) {
+        poiLayerGroups[cat.id].addTo(map);
+      }
+    });
+
+    DATA.pois.forEach((poi) => {
+      const cat = DATA.poiCategories.find((c) => c.id === poi.category);
+      const icon = L.divIcon({
+        className: "poi-marker-host",
+        html: `<div class="poi-pin cat-${poi.category}" title="${poi.name}">${cat ? cat.icon : "📍"}</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+
+      const legBadge =
+        poi.category === "copec" && poi.legKm > 0
+          ? `<div class="poi-fuel-leg">+${poi.legKm} km tierra desde Copec anterior</div>`
+          : "";
+
+      const popupHtml = `
+        <div class="poi-pop-kicker">${cat ? `${cat.icon} ${cat.label.toUpperCase()}` : "POI"} · km ${poi.roadKm} tierra</div>
+        <div class="poi-pop-title">${poi.name}</div>
+        <div class="poi-pop-addr">${poi.address}</div>
+        <div class="poi-pop-desc">${poi.detail}</div>
+        ${legBadge}
+      `;
+
+      const marker = L.marker(poi.coords, { icon, zIndexOffset: 420 })
+        .bindPopup(popupHtml, { className: "poi-popup", offset: [0, -10] });
+
+      if (poiLayerGroups[poi.category]) {
+        marker.addTo(poiLayerGroups[poi.category]);
+      }
+      poiMarkersById[poi.id] = marker;
+    });
+  }
+
+  function togglePoiCategoryOnMap(catId, forceOn = null) {
+    const next = forceOn !== null ? forceOn : !state.activePoiCategories[catId];
+    state.activePoiCategories[catId] = next;
+    const grp = poiLayerGroups[catId];
+    if (grp) {
+      if (next && !map.hasLayer(grp)) grp.addTo(map);
+      if (!next && map.hasLayer(grp)) map.removeLayer(grp);
+    }
+    renderMapPoiBar();
+  }
+
+  function renderMapPoiBar() {
+    if (!dom.mapPoiBar || !DATA.poiCategories) return;
+    dom.mapPoiBar.innerHTML = DATA.poiCategories
+      .map((cat) => {
+        const count = DATA.pois.filter((p) => p.category === cat.id).length;
+        const active = Boolean(state.activePoiCategories[cat.id]);
+        return `
+          <button class="map-poi-chip ${active ? "active" : ""}" data-poi-cat="${cat.id}" style="--poi-color:${cat.color}" title="Mostrar u ocultar ${cat.label} en el mapa">
+            <span>${cat.icon}</span>
+            <span>${cat.label}</span>
+            <span class="poi-count-badge">${count}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    dom.mapPoiBar.querySelectorAll(".map-poi-chip").forEach((btn) => {
+      btn.addEventListener("click", () => togglePoiCategoryOnMap(btn.dataset.poiCat));
+    });
+  }
+
+  function updateFuelEstimator() {
+    const kml = Math.max(4, Math.min(30, Number(state.kml) || 11));
+    const exactLiters = totalRoadOnlyKm / kml;
+    const marginLiters = exactLiters * 1.15;
+    const longestLegKm = 153; // Chaitén → Futaleufú
+    const longestLiters = longestLegKm / kml;
+
+    if (dom.fuelTotalLiters) {
+      dom.fuelTotalLiters.textContent = `${Math.ceil(exactLiters)} L`;
+    }
+    if (dom.fuelLongestLeg) {
+      dom.fuelLongestLeg.textContent = `Tramo más largo entre Copec: Chaitén → Futaleufú (${longestLegKm} km ≈ ${longestLiters.toFixed(
+        1
+      )} L). Con margen +15% ripio/desvíos: ~${Math.ceil(marginLiters)} L.`;
+    }
+    renderPoiList();
+  }
+
+  function renderPoiFilterChips() {
+    if (!dom.poiFilterChips || !DATA.poiCategories) return;
+    const chips = [
+      { id: "all", label: "Todos", icon: "📍", color: "#2dd4bf" },
+      ...DATA.poiCategories
+    ];
+    dom.poiFilterChips.innerHTML = chips
+      .map((c) => {
+        const active = state.poiListFilter === c.id;
+        return `
+          <button class="map-poi-chip ${active ? "active" : ""}" data-list-cat="${c.id}" style="--poi-color:${c.color}">
+            <span>${c.icon}</span>
+            <span>${c.label}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    dom.poiFilterChips.querySelectorAll(".map-poi-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.poiListFilter = btn.dataset.listCat;
+        if (state.poiListFilter !== "all") {
+          togglePoiCategoryOnMap(state.poiListFilter, true);
+        }
+        renderPoiFilterChips();
+        renderPoiList();
+      });
+    });
+  }
+
+  function renderPoiList() {
+    if (!dom.poiListContainer || !DATA.pois) return;
+    const kml = Math.max(4, Math.min(30, Number(state.kml) || 11));
+    const filtered = DATA.pois.filter(
+      (p) => state.poiListFilter === "all" || p.category === state.poiListFilter
+    );
+
+    dom.poiListContainer.innerHTML = filtered
+      .map((poi) => {
+        const cat = DATA.poiCategories.find((c) => c.id === poi.category);
+        const legInfo =
+          poi.category === "copec" && poi.legKm > 0
+            ? `<span class="poi-fuel-leg">+${poi.legKm} km tierra · ≈ ${(poi.legKm / kml).toFixed(1)} L desde Copec anterior</span>`
+            : "";
+
+        return `
+          <article class="poi-card cat-${poi.category}" data-poi-id="${poi.id}" data-poi-cat="${poi.category}">
+            <div class="poi-card-icon">${cat ? cat.icon : "📍"}</div>
+            <div class="poi-card-body">
+              <div class="poi-card-top">
+                <span class="poi-card-name">${poi.name}</span>
+                <span class="poi-km-pill">km ${poi.roadKm}</span>
+              </div>
+              <div class="poi-card-addr">${poi.address}</div>
+              <div class="poi-card-desc">${poi.detail}</div>
+              ${legInfo}
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    dom.poiListContainer.querySelectorAll(".poi-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const id = card.dataset.poiId;
+        const cat = card.dataset.poiCat;
+        const poi = DATA.pois.find((p) => p.id === id);
+        if (!poi) return;
+        togglePoiCategoryOnMap(cat, true);
+        if (isMobileViewport()) setMobileTab("map");
+        map.flyTo(poi.coords, 12, { duration: 0.85 });
+        const marker = poiMarkersById[id];
+        if (marker) {
+          setTimeout(() => marker.openPopup(), 450);
         }
       });
     });
@@ -1136,11 +1351,14 @@
     dom.sidebar.classList.toggle("mobile-hidden", isMap);
     if (dom.playbackDeck) dom.playbackDeck.classList.toggle("mobile-hidden", !isMap);
     if (dom.mobileLiveChip) dom.mobileLiveChip.classList.toggle("hidden", !isMap);
+    if (dom.mapPoiBar) dom.mapPoiBar.classList.toggle("mobile-hidden", !isMap);
 
     if (tab === "plan") {
       setSidebarMode("plan");
     } else if (tab === "milestones") {
       setSidebarMode("milestones");
+    } else if (tab === "pois") {
+      setSidebarMode("pois");
     } else if (isMap) {
       setTimeout(() => map.invalidateSize(), 60);
     }
@@ -1159,6 +1377,7 @@
       dom.sidebar.classList.remove("mobile-hidden");
       if (dom.playbackDeck) dom.playbackDeck.classList.remove("mobile-hidden");
       if (dom.mobileLiveChip) dom.mobileLiveChip.classList.add("hidden");
+      if (dom.mapPoiBar) dom.mapPoiBar.classList.remove("mobile-hidden");
       setTimeout(() => map.invalidateSize(), 60);
     }
   }
@@ -1245,7 +1464,8 @@
   window.addEventListener("resize", applyResponsiveLayout);
 
   dom.toggleSidebarBtn.addEventListener("click", () => {
-    dom.sidebar.classList.toggle("collapsed");
+    const collapsed = dom.sidebar.classList.toggle("collapsed");
+    if (dom.mapPoiBar) dom.mapPoiBar.classList.toggle("sidebar-collapsed", collapsed);
   });
 
   dom.fitAllBtn.addEventListener("click", () => {
@@ -1278,8 +1498,8 @@
     const info = getStateAtProgress(t);
     dom.scrubberTooltip.classList.remove("hidden");
     dom.scrubberTooltip.style.left = `${t * 100}%`;
-    dom.scrubberTooltip.textContent = `${info.dateLabel} · ${Math.round(info.km)} km · ${
-      info.mode === "ferry" ? "⚓ Barcaza" : `${Math.round(info.elev)}m`
+    dom.scrubberTooltip.textContent = `${info.dateLabel} · ${Math.round(info.km)} km tierra · ${
+      info.mode === "ferry" ? "⚓ Barcaza (0 km bencina)" : `${Math.round(info.elev)}m`
     }`;
     if (state.isDraggingScrubber) {
       updateVisualsForProgress(t, true);
@@ -1328,6 +1548,13 @@
 
   dom.viewPlanBtn.addEventListener("click", () => setSidebarMode("plan"));
   dom.viewMilestonesBtn.addEventListener("click", () => setSidebarMode("milestones"));
+  if (dom.viewPoisBtn) dom.viewPoisBtn.addEventListener("click", () => setSidebarMode("pois"));
+  if (dom.kmlInput) {
+    dom.kmlInput.addEventListener("input", (e) => {
+      state.kml = Number(e.target.value) || 11;
+      updateFuelEstimator();
+    });
+  }
   dom.expandFullPlanBtn.addEventListener("click", () => dom.guideModal.classList.remove("hidden"));
   dom.printPlanBtn.addEventListener("click", () => window.print());
 
@@ -1364,6 +1591,10 @@
   renderElevationProfileSvg();
   renderMilestoneList();
   renderDailyPlanner();
+  initPoiMapLayers();
+  renderMapPoiBar();
+  renderPoiFilterChips();
+  updateFuelEstimator();
   renderActiveMilestoneCard(0);
   renderModalsContent();
   updateVisualsForProgress(0, false);

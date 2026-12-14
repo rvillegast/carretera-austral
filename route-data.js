@@ -450,7 +450,7 @@ window.EXPEDITION_DATA = {
       image: "assets/stage1-hornopiren.jpg",
       summary: "Llegada el miércoles tras 60 km escénicos desde Caleta Puelche. Noche estratégica en Hornopirén para descansar y abordar sin apuros la barcaza bimodal del jueves a las 10:00 AM.",
       highlights: ["Volcán Hornopirén", "Termas de Pichicolo", "Rampa de zarpe Somarco"],
-      tip: "Carga bencina la tarde del miércoles y recuerda presentarte en la rampa el jueves entre 08:00 y 08:30 AM."
+      tip: "Carga bencina la tarde del miércoles en la Copec de Hornopirén y recuerda el check-in obligatorio el jueves a las 08:00 hrs (2 horas antes del zarpe)."
     },
     {
       id: "fiordo-comau-leptepu",
@@ -656,7 +656,7 @@ window.EXPEDITION_DATA = {
       image: "assets/stage2-bimodal.jpg",
       milestoneId: "fiordo-comau-leptepu",
       items: [
-        { time: "08:30", title: "Check-in obligatorio en Rampa Hornopirén", desc: "Presentarse 1h 30m antes del zarpe con boleto bimodal, cédula y patente del vehículo.", type: "alert", milestoneId: "hornopiren" },
+        { time: "08:00", title: "Check-in obligatorio en Rampa Hornopirén", desc: "Presentarse puntualmente a las 08:00 hrs (2 horas antes del zarpe de las 10:00 AM) con boleto bimodal, cédula y patente del vehículo.", type: "alert", milestoneId: "hornopiren" },
         { time: "10:00", title: "Zarpe Barcaza 1: Hornopirén → Leptepu", desc: "Navegación épica de 3h 30m por el Canal Cholgo y Fiordo Comau entre cascadas y selva fría.", type: "ferry", milestoneId: "fiordo-comau-leptepu" },
         { time: "13:30", title: "Enlace Terrestre: Leptepu → Fiordo Largo", desc: "Conducción inmediata de 10 km (~15 min) en caravana por la Península de Comau.", type: "road", milestoneId: "fiordo-largo" },
         { time: "14:15", title: "Zarpe Barcaza 2: Fiordo Largo → Caleta Gonzalo", desc: "45 minutos navegando el Fiordo Reñihué hacia el corazón del P.N. Pumalín.", type: "ferry", milestoneId: "caleta-gonzalo" },
@@ -751,7 +751,7 @@ window.EXPEDITION_DATA = {
     {
       date: "Jue 4 Feb",
       title: "10:00 AM Barcaza Hornopirén (Bimodal) → Futaleufú",
-      detail: "Presentarse 08:30 AM en rampa. Zarpe 10:00 AM por Fiordo Comau → Leptepu (~13:30) → 10 km a Fiordo Largo → Barcaza Reñihué a Caleta Gonzalo (~15:00) → Pumalín, Chaitén, Lago Yelcho y llegada a Futaleufú (~19:30–20:30).",
+      detail: "Check-in obligatorio 08:00 AM en rampa. Zarpe 10:00 AM por Fiordo Comau → Leptepu (~13:30) → 10 km a Fiordo Largo → Barcaza Reñihué a Caleta Gonzalo (~15:00) → Pumalín, Chaitén, Lago Yelcho y llegada a Futaleufú (~19:30–20:30).",
       badge: "ferry"
     },
     {
@@ -792,7 +792,7 @@ window.EXPEDITION_DATA = {
       name: "2. Bimodal — Fiordo Comau (Jue 4 Feb · 10:00 AM)",
       route: "Hornopirén → Leptepu",
       duration: "3h 30m (10:00 → ~13:30)",
-      booking: "Boleto bimodal obligatorio · Check-in 08:00–08:30 AM",
+      booking: "Boleto bimodal obligatorio · Check-in 08:00 AM",
       note: "Tramo marítimo estelar de la jornada. Abrigo para cubierta superior."
     },
     {
@@ -801,6 +801,240 @@ window.EXPEDITION_DATA = {
       duration: "45 min (~14:15 → ~15:00)",
       booking: "Incluida en el mismo ticket bimodal",
       note: "Conecta tras conducir 10 km desde Leptepu y te deja en Parque Nacional Pumalín."
+    }
+  ],
+
+  /**
+   * Puntos de Interés (POIs) reales a lo largo de la ruta:
+   * Estaciones COPEC, Supermercados, Spots Fotográficos y Termas.
+   */
+  poiCategories: [
+    { id: "copec", label: "Copec", icon: "⛽", color: "#ef4444" },
+    { id: "market", label: "Súper", icon: "🛒", color: "#10b981" },
+    { id: "photo", label: "Fotos", icon: "📸", color: "#f59e0b" },
+    { id: "termas", label: "Termas", icon: "♨️", color: "#ec4899" }
+  ],
+
+  pois: [
+    // --- ESTACIONES COPEC REALES (con km exactos de manejo solo en tierra) ---
+    {
+      id: "copec-pm",
+      category: "copec",
+      name: "Copec Puerto Montt (Salida Ruta 7)",
+      roadKm: 0,
+      legKm: 0,
+      coords: [-41.4775, -72.9210],
+      address: "Av. Juan Soler Manfredini / Acceso Pelluco",
+      detail: "Estación completa con Pronto, bencina 93/95/97 y diésel. Punto ideal para partir con estanque lleno al 100%."
+    },
+    {
+      id: "copec-hornopiren",
+      category: "copec",
+      name: "Copec Hornopirén",
+      roadKm: 105,
+      legKm: 105,
+      coords: [-41.9645, -72.4665],
+      address: "Carretera Austral Km 107, Río Negro Hornopirén",
+      detail: "Única estación formal de Hualaihué (+105 km manejo desde Pto. Montt). Recarga obligatoria el miércoles antes de la Ruta Bimodal."
+    },
+    {
+      id: "copec-chaiten",
+      category: "copec",
+      name: "Copec Chaitén",
+      roadKm: 173,
+      legKm: 68,
+      coords: [-42.9170, -72.7055],
+      address: "Av. Corcovado Nº 453, Chaitén",
+      detail: "+68 km de tierra desde Hornopirén (10 km Leptepu + 58 km Pumalín). Llena aquí antes de encarar Lago Yelcho y Futaleufú."
+    },
+    {
+      id: "copec-futaleufu",
+      category: "copec",
+      name: "Punto Copec Futaleufú",
+      roadKm: 326,
+      legKm: 153,
+      coords: [-43.1885, -71.8555],
+      address: "Ruta CH-231, Sector Aeródromo Futaleufú",
+      detail: "+153 km desde Chaitén (tramo más largo entre estaciones). Ofrece gasolina 95, diésel y tienda. Llevar efectivo de respaldo."
+    },
+    {
+      id: "copec-lajunta",
+      category: "copec",
+      name: "Copec La Junta (Pronto Express)",
+      roadKm: 473,
+      legKm: 147,
+      coords: [-43.9735, -72.4055],
+      address: "Ruta 7 Km 269 · Av. Argentina 1050, La Junta",
+      detail: "+147 km desde Futaleufú. Estación muy completa en Aysén con Pronto Express, baños y cajero automático."
+    },
+    {
+      id: "copec-puyuhuapi",
+      category: "copec",
+      name: "Copec Puyuhuapi",
+      roadKm: 518,
+      legKm: 45,
+      coords: [-44.3245, -72.5565],
+      address: "Calle Ernesto Ludwig, Puyuhuapi",
+      detail: "+45 km desde La Junta. Recarga clave antes de los 22 km (ida) al P.N. Queulat y continuación hacia el sur."
+    },
+
+    // --- SUPERMERCADOS Y ABASTECIMIENTO ---
+    {
+      id: "market-pm",
+      category: "market",
+      name: "Supermercados Puerto Montt (Lider / Jumbo)",
+      roadKm: 0,
+      coords: [-41.4660, -72.9460],
+      address: "Centro / Costanera Puerto Montt",
+      detail: "Mejor lugar para la compra grande de agua, snacks de ruta, frutas y provisiones a precios normales."
+    },
+    {
+      id: "market-hornopiren",
+      category: "market",
+      name: "Supermercados Centro Hornopirén",
+      roadKm: 105,
+      coords: [-41.9675, -72.4650],
+      address: "Calle Bernardo O'Higgins / Plaza Hornopirén",
+      detail: "Buen surtido de abarrotes, panadería y snacks para llevar a bordo de las 4 horas de barcaza del jueves."
+    },
+    {
+      id: "market-chaiten",
+      category: "market",
+      name: "Supermercados y Panadería Chaitén",
+      roadKm: 173,
+      coords: [-42.9205, -72.7105],
+      address: "Centro de Chaitén (Av. Pedro Aguirre Cerda)",
+      detail: "Parada rápida tras salir de Pumalín para reponer agua, sándwiches y provisiones."
+    },
+    {
+      id: "market-futaleufu",
+      category: "market",
+      name: "Supermercados y Almacenes Futaleufú",
+      roadKm: 326,
+      coords: [-43.1840, -71.8685],
+      address: "Calle Bernardo O'Higgins / Plaza Futaleufú",
+      detail: "Abastecimiento local para los 3 días en Futaleufú (ideal comprar el viernes para el picnic del eclipse del sábado)."
+    },
+    {
+      id: "market-lajunta",
+      category: "market",
+      name: "Supermercados y Cafés La Junta",
+      roadKm: 473,
+      coords: [-43.9710, -72.4030],
+      address: "Eje Ruta 7 / Av. Patricio Lynch, La Junta",
+      detail: "Almacenes, verdulería, cajero y buenos locales para almorzar el domingo camino a Puyuhuapi."
+    },
+    {
+      id: "market-puyuhuapi",
+      category: "market",
+      name: "Almacenes y Repostería Puyuhuapi",
+      roadKm: 518,
+      coords: [-44.3270, -72.5590],
+      address: "Costanera Otto Uebel, Puyuhuapi",
+      detail: "Minimarkets locales y famosos kuchenes alemanes para llevar al trekking del lunes (no hay ventas en P.N. Queulat)."
+    },
+
+    // --- SPOTS FOTOGRÁFICOS Y MIRADORES ---
+    {
+      id: "photo-yates",
+      category: "photo",
+      name: "Mirador Costero Pichicolo y Volcán Yates",
+      roadKm: 88,
+      coords: [-41.9100, -72.5840],
+      address: "Ruta 7 entre Contao y Hornopirén",
+      detail: "Panorámica limpia del Seno de Reloncaví con el cono nevado del Volcán Yates reflejado en el fiordo."
+    },
+    {
+      id: "photo-comau",
+      category: "photo",
+      name: "Cubierta Barcaza · Cascadas Fiordo Comau",
+      roadKm: 105,
+      coords: [-42.2400, -72.4760],
+      address: "Navegación Hornopirén → Leptepu",
+      detail: "Paredones verticales de granito cubiertos de bosque siempreverde y cascadas cayendo directo al mar."
+    },
+    {
+      id: "photo-alerces",
+      category: "photo",
+      name: "Sendero Los Alerces (P.N. Pumalín)",
+      roadKm: 128,
+      coords: [-42.6380, -72.5780],
+      address: "Ruta 7, 13 km al sur de Caleta Gonzalo",
+      detail: "Caminata corta (40 min) entre alerces milenarios de más de 3.000 años en un bosque de cuento."
+    },
+    {
+      id: "photo-chaiten",
+      category: "photo",
+      name: "Mirador Volcán Chaitén y Bosque Calcinado",
+      roadKm: 152,
+      coords: [-42.8180, -72.6250],
+      address: "Ruta 7, acceso Sendero Volcán Chaitén",
+      detail: "Vista dramática del cráter humeante y la regeneración natural tras la erupción de 2008."
+    },
+    {
+      id: "photo-yelcho",
+      category: "photo",
+      name: "Puente Colgante Puerto Cárdenas y Lago Yelcho",
+      roadKm: 219,
+      coords: [-43.1680, -72.4330],
+      address: "Ruta 7 · Desagüe Lago Yelcho",
+      detail: "Icónico puente colgante sobre aguas verde esmeralda con glaciares colgantes al fondo."
+    },
+    {
+      id: "photo-espolon",
+      category: "photo",
+      name: "Lago Espolón y Mirador Piedra del Águila (☀️ Eclipse)",
+      roadKm: 326,
+      coords: [-43.1600, -71.8320],
+      address: "10 km al norte de Futaleufú",
+      detail: "Spot fotográfico estrella para el Eclipse Solar Anular del 6 de febrero: horizonte despejado, montañas y reflejo en el lago."
+    },
+    {
+      id: "photo-risopatron",
+      category: "photo",
+      name: "Mirador Lago Risopatrón",
+      roadKm: 502,
+      coords: [-44.2050, -72.5180],
+      address: "Ruta 7, 16 km al norte de Puyuhuapi",
+      detail: "Espejo de agua rodeado de selva fría patagónica y cumbres nevadas justo antes de llegar al fiordo."
+    },
+    {
+      id: "photo-queulat",
+      category: "photo",
+      name: "Mirador Ventisquero Colgante y Laguna Témpanos",
+      roadKm: 540,
+      coords: [-44.4445, -72.5595],
+      address: "Parque Nacional Queulat (6 km trekking)",
+      detail: "Postal mítica de la Carretera Austral: glaciar colgado entre dos cerros con cascadas cayendo a la laguna."
+    },
+
+    // --- TERMAS Y PARADAS DE DESCANSO ---
+    {
+      id: "termas-pichicolo",
+      category: "termas",
+      name: "Termas de Pichicolo",
+      roadKm: 92,
+      coords: [-41.9180, -72.5650],
+      address: "15 km al oeste de Hornopirén",
+      detail: "Pozones termales naturales inmersos en bosque nativo, ideales para la tarde del miércoles 3."
+    },
+    {
+      id: "termas-amarillo",
+      category: "termas",
+      name: "Termas de El Amarillo",
+      roadKm: 196,
+      coords: [-42.9820, -72.5020],
+      address: "25 km al sur de Chaitén (desvío corto)",
+      detail: "Aguas termales rústicas al pie del volcán Michinmahuida en el sector sur de Pumalín."
+    },
+    {
+      id: "termas-puyuhuapi",
+      category: "termas",
+      name: "Termas de Ventisquero y Puyuhuapi Lodge",
+      roadKm: 523,
+      coords: [-44.3620, -72.5690],
+      address: "Orilla Fiordo Puyuhuapi (5–8 km al sur del pueblo)",
+      detail: "Piscinas termales al aire libre frente al fiordo: premio perfecto la tarde del domingo 7 o post-trekking."
     }
   ]
 };
