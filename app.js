@@ -720,9 +720,10 @@
       })
       .join("");
 
+    const bgStyle = dayObj.image ? `style="background-image:url('${dayObj.image}')"` : "";
     return `
       <article class="plan-day-card ${dayObj.isEclipseDay ? "is-eclipse-day" : ""}" data-day-index="${dayIndex}">
-        <header class="plan-day-head" data-day="${dayObj.dayId}" data-milestone="${dayObj.milestoneId || ""}">
+        <header class="plan-day-head" ${bgStyle} data-day="${dayObj.dayId}" data-milestone="${dayObj.milestoneId || ""}">
           <div class="plan-day-head-top">
             <span class="plan-date-chip" style="background:${dayObj.color}">${dayObj.date}</span>
             <div class="plan-head-meta">
@@ -1058,6 +1059,8 @@
       : "Iniciar Viaje";
 
     if (playing) {
+      // Mostrar automáticamente las tarjetas informativas dinámicas en PC al iniciar el viaje
+      if (!isMobileViewport()) setSidebarMode("milestones");
       if (state.progress >= 0.998) updateVisualsForProgress(0, false);
       if (state.followCamera && map.getZoom() < 8) {
         const cur = getStateAtProgress(state.progress);

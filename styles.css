@@ -1621,13 +1621,33 @@ body {
   color: #f0fdfa;
 }
 
-.planner-view,
-.milestones-view {
+.planner-view {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+.milestones-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+.milestones-view::-webkit-scrollbar { width: 6px; }
+.milestones-view::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+.milestones-view .milestone-list {
+  overflow-y: visible;
+  flex: none;
+  padding-bottom: 16px;
 }
 
 .planner-progress-bar {
@@ -1720,6 +1740,7 @@ body {
 }
 
 .plan-day-head {
+  position: relative;
   padding: 12px 14px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
   border-top-left-radius: 15px;
@@ -1728,14 +1749,33 @@ body {
   flex-direction: column;
   gap: 6px;
   cursor: pointer;
-  transition: background 0.18s ease;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  transition: filter 0.18s ease;
+}
+.plan-day-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 18, 22, 0.68) 0%,
+    rgba(9, 18, 22, 0.88) 70%,
+    rgba(9, 18, 22, 0.96) 100%
+  );
+  z-index: 0;
+}
+.plan-day-head > * {
+  position: relative;
+  z-index: 1;
 }
 .plan-day-card.collapsed .plan-day-head {
   border-bottom: none;
   border-radius: 15px;
 }
 .plan-day-head:hover {
-  background: rgba(255, 255, 255, 0.035);
+  filter: brightness(1.08);
 }
 .plan-day-head-top {
   display: flex;

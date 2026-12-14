@@ -634,6 +634,7 @@ window.EXPEDITION_DATA = {
       subtitle: "Inicio Km 0 Ruta 7 · 105 km terrestres + Barcaza Estuario de Reloncaví",
       color: "#f59e0b",
       overnight: "Hornopirén",
+      image: "assets/stage1-hornopiren.jpg",
       milestoneId: "hornopiren",
       items: [
         { time: "08:30", title: "Salida desde Puerto Montt (Km 0)", desc: "Estanque lleno, provisiones, mapas offline y lentes ISO 12312-2 para el eclipse.", type: "road", milestoneId: "puerto-montt" },
@@ -652,6 +653,7 @@ window.EXPEDITION_DATA = {
       subtitle: "2 Barcazas por fiordos (65 km) + 221 km por Pumalín, Chaitén y Lago Yelcho",
       color: "#2dd4bf",
       overnight: "Futaleufú",
+      image: "assets/stage2-bimodal.jpg",
       milestoneId: "fiordo-comau-leptepu",
       items: [
         { time: "08:30", title: "Check-in obligatorio en Rampa Hornopirén", desc: "Presentarse 1h 30m antes del zarpe con boleto bimodal, cédula y patente del vehículo.", type: "alert", milestoneId: "hornopiren" },
@@ -671,6 +673,7 @@ window.EXPEDITION_DATA = {
       subtitle: "Día sin grandes traslados · Aventura en río turquesa y scouting de miradores",
       color: "#38bdf8",
       overnight: "Futaleufú",
+      image: "assets/stage3-futaleufu.jpg",
       milestoneId: "futaleufu-llegada",
       items: [
         { time: "09:30", title: "Mañana Relajada en Futaleufú", desc: "Desayuno con calma tras el largo cruce bimodal y paseo por la plaza y Laguna Espejo.", type: "stay", milestoneId: "futaleufu-llegada" },
@@ -687,6 +690,7 @@ window.EXPEDITION_DATA = {
       subtitle: "Futaleufú en la línea central exacta · 7 min 29 seg de anularidad (96% cobertura)",
       color: "#fb923c",
       overnight: "Futaleufú",
+      image: "assets/stage-eclipse.jpg",
       isEclipseDay: true,
       milestoneId: "eclipse-futaleufu",
       items: [
@@ -706,6 +710,7 @@ window.EXPEDITION_DATA = {
       subtitle: "~192 km terrestres (~4 hrs) · Ingreso a la Región de Aysén y Fiordo Puyuhuapi",
       color: "#a78bfa",
       overnight: "Puyuhuapi",
+      image: "assets/stage4-puyuhuapi.jpg",
       milestoneId: "puyuhuapi",
       items: [
         { time: "09:00", title: "Salida desde Futaleufú hacia Ruta 7", desc: "77 km por Puerto Ramírez hasta Villa Santa Lucía. (Salir a las 08:00 si decides hacer Queulat hoy en la tarde).", type: "road", milestoneId: "futaleufu-llegada" },
@@ -723,6 +728,7 @@ window.EXPEDITION_DATA = {
       subtitle: "22 km al sur de Puyuhuapi + 6 km trekking ida/vuelta (2,5 a 3,5 hrs · Media)",
       color: "#38bdf8",
       overnight: "Puyuhuapi",
+      image: "assets/stage4-puyuhuapi.jpg",
       milestoneId: "ventisquero-colgante",
       items: [
         { time: "08:30", title: "Traslado Puyuhuapi → Portería P.N. Queulat", desc: "22 km al sur por Ruta 7 (~25 min). Llevar chaqueta impermeable, agua, snacks y calzado con agarre.", type: "road", milestoneId: "ventisquero-colgante" },
