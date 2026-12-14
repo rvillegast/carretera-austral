@@ -165,8 +165,13 @@
     lastFrameTime: null,
     isDraggingScrubber: false,
     eclipseSimPlaying: false,
-    eclipseSimTimer: null
+    eclipseSimTimer: null,
+    mobileTab: "map"
   };
+
+  function isMobileViewport() {
+    return window.innerWidth <= 820;
+  }
 
   // =========================================
   // 3. Inicialización del Mapa Leaflet
@@ -325,12 +330,12 @@
   }).addTo(map);
 
   function fitFullRoute() {
+    const mobile = isMobileViewport();
     const sidebarOpen =
-      !document.getElementById("sidebar").classList.contains("collapsed") &&
-      window.innerWidth > 820;
+      !document.getElementById("sidebar").classList.contains("collapsed") && !mobile;
     map.fitBounds(L.latLngBounds(allCoordsForBounds), {
-      paddingTopLeft: [sidebarOpen ? 440 : 40, 105],
-      paddingBottomRight: [155, 145],
+      paddingTopLeft: [sidebarOpen ? 440 : 28, mobile ? 115 : 105],
+      paddingBottomRight: [mobile ? 56 : 155, mobile ? 165 : 145],
       animate: true,
       duration: 0.9
     });
@@ -353,12 +358,12 @@
       .filter((s) => s.dayId === dayId)
       .forEach((s) => s.coords.forEach((c) => pts.push(c)));
     if (!pts.length) return;
+    const mobile = isMobileViewport();
     const sidebarOpen =
-      !document.getElementById("sidebar").classList.contains("collapsed") &&
-      window.innerWidth > 820;
+      !document.getElementById("sidebar").classList.contains("collapsed") && !mobile;
     map.fitBounds(L.latLngBounds(pts), {
-      paddingTopLeft: [sidebarOpen ? 440 : 40, 110],
-      paddingBottomRight: [140, 150],
+      paddingTopLeft: [sidebarOpen ? 440 : 28, mobile ? 115 : 110],
+      paddingBottomRight: [mobile ? 56 : 140, mobile ? 165 : 150],
       animate: true,
       duration: 0.9
     });
@@ -379,6 +384,15 @@
     plannerProgressLabel: document.getElementById("plannerProgressLabel"),
     expandFullPlanBtn: document.getElementById("expandFullPlanBtn"),
     printPlanBtn: document.getElementById("printPlanBtn"),
+    cardViewOnMapBtn: document.getElementById("cardViewOnMapBtn"),
+    mobileLayerCycleBtn: document.getElementById("mobileLayerCycleBtn"),
+    mobileLayerLabel: document.getElementById("mobileLayerLabel"),
+    mobileLiveChip: document.getElementById("mobileLiveChip"),
+    mobileChipDate: document.getElementById("mobileChipDate"),
+    mobileChipLeg: document.getElementById("mobileChipLeg"),
+    mobileSpeedCycleBtn: document.getElementById("mobileSpeedCycleBtn"),
+    mobileBottomNav: document.getElementById("mobileBottomNav"),
+    playbackDeck: document.querySelector(".playback-deck"),
 
     hudDate: document.getElementById("hudDate"),
     hudLegName: document.getElementById("hudLegName"),
@@ -756,16 +770,20 @@
       });
     });
 
-    // Clic en actividad: vuela al hito en el mapa o abre el simulador del eclipse
+    // Clic en actividad: en móvil cambia a la pestaña Mapa y vuela al hito (o abre el simulador del eclipse)
     dom.dailyPlanContainer.querySelectorAll(".slot-body").forEach((body) => {
       body.addEventListener("click", () => {
+        if (body.dataset.eclipse === "1") {
+          openEclipseModal();
+          return;
+        }
         const mId = body.dataset.milestone;
         if (mId) {
           const idx = DATA.milestones.findIndex((m) => m.id === mId);
-          if (idx >= 0) jumpToMilestone(idx, true);
-        }
-        if (body.dataset.eclipse === "1") {
-          openEclipseModal();
+          if (idx >= 0) {
+            if (isMobileViewport()) setMobileTab("map");
+            jumpToMilestone(idx, true);
+          }
         }
       });
     });
@@ -774,7 +792,10 @@
     dom.dailyPlanContainer.querySelectorAll(".plan-day-head").forEach((head) => {
       head.addEventListener("click", () => {
         const dayId = head.dataset.day;
-        if (dayId) fitDayRoute(dayId);
+        if (dayId) {
+          if (isMobileViewport()) setMobileTab("map");
+          fitDayRoute(dayId);
+        }
       });
     });
   }
@@ -961,6 +982,8 @@
     dom.hudDate.textContent = current.dateLabel;
     dom.hudLegName.textContent = current.legTitle;
     dom.hudCoords.textContent = formatCoords(current.lat, current.lng);
+    if (dom.mobileChipDate) dom.mobileChipDate.textContent = current.dateLabel;
+    if (dom.mobileChipLeg) dom.mobileChipLeg.textContent = current.legTitle;
 
     dom.hudModeBadge.className = `mode-badge ${current.mode}`;
     dom.hudModeText.textContent =
@@ -1048,6 +1071,8 @@
       dom.hudLegName.textContent = "Eclipse Solar Anular · Futaleufú";
       dom.hudModeBadge.className = "mode-badge eclipse";
       dom.hudModeText.textContent = "Anillo de Fuego";
+      if (dom.mobileChipDate) dom.mobileChipDate.textContent = "Sáb 6 Feb";
+      if (dom.mobileChipLeg) dom.mobileChipLeg.textContent = "☀️ Eclipse Solar Anular · Futaleufú";
     }
 
     if (fly) {
@@ -1063,6 +1088,60 @@
       const cur = getStateAtProgress(state.progress);
       map.flyTo([cur.lat, cur.lng], Math.max(map.getZoom(), 9), { duration: 0.65 });
     }
+  }
+
+  // =========================================
+  // 8b. Navegación Nativa Móvil (Mapa / Plan / Hitos / Barcazas)
+  // =========================================
+  function setMobileTab(tab) {
+    if (!isMobileViewport()) return;
+    if (tab === "guide") {
+      dom.guideModal.classList.remove("hidden");
+      return;
+    }
+
+    state.mobileTab = tab;
+    const isMap = tab === "map";
+    dom.sidebar.classList.toggle("mobile-hidden", isMap);
+    if (dom.playbackDeck) dom.playbackDeck.classList.toggle("mobile-hidden", !isMap);
+    if (dom.mobileLiveChip) dom.mobileLiveChip.classList.toggle("hidden", !isMap);
+
+    if (tab === "plan") {
+      setSidebarMode("plan");
+    } else if (tab === "milestones") {
+      setSidebarMode("milestones");
+    } else if (isMap) {
+      setTimeout(() => map.invalidateSize(), 60);
+    }
+
+    if (dom.mobileBottomNav) {
+      dom.mobileBottomNav.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mobileTab === tab);
+      });
+    }
+  }
+
+  function applyResponsiveLayout() {
+    if (isMobileViewport()) {
+      setMobileTab(state.mobileTab || "map");
+    } else {
+      dom.sidebar.classList.remove("mobile-hidden");
+      if (dom.playbackDeck) dom.playbackDeck.classList.remove("mobile-hidden");
+      if (dom.mobileLiveChip) dom.mobileLiveChip.classList.add("hidden");
+      setTimeout(() => map.invalidateSize(), 60);
+    }
+  }
+
+  function switchBaseLayer(layerKey) {
+    if (layerKey === state.activeLayer || !baseLayers[layerKey]) return;
+    map.removeLayer(baseLayers[state.activeLayer]);
+    baseLayers[layerKey].addTo(map);
+    state.activeLayer = layerKey;
+    document.querySelectorAll(".layer-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.layer === layerKey);
+    });
+    const labels = { topo: "Relieve", satellite: "Satélite", dark: "Oscuro" };
+    if (dom.mobileLayerLabel) dom.mobileLayerLabel.textContent = labels[layerKey] || "Relieve";
   }
 
   // =========================================
@@ -1085,20 +1164,54 @@
       state.speed = Number(btn.dataset.speed);
       document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
+      if (dom.mobileSpeedCycleBtn) dom.mobileSpeedCycleBtn.textContent = `${state.speed}×`;
     });
   });
 
-  document.querySelectorAll(".layer-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const layerKey = btn.dataset.layer;
-      if (layerKey === state.activeLayer || !baseLayers[layerKey]) return;
-      map.removeLayer(baseLayers[state.activeLayer]);
-      baseLayers[layerKey].addTo(map);
-      state.activeLayer = layerKey;
-      document.querySelectorAll(".layer-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
+  if (dom.mobileSpeedCycleBtn) {
+    const speeds = [1, 2.5, 5, 0.5];
+    dom.mobileSpeedCycleBtn.addEventListener("click", () => {
+      const nextIdx = (speeds.indexOf(state.speed) + 1) % speeds.length;
+      state.speed = speeds[nextIdx];
+      dom.mobileSpeedCycleBtn.textContent = `${state.speed}×`;
+      document.querySelectorAll(".speed-btn").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.speed) === state.speed);
+      });
     });
+  }
+
+  document.querySelectorAll(".layer-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchBaseLayer(btn.dataset.layer));
   });
+
+  if (dom.mobileLayerCycleBtn) {
+    const layerOrder = ["topo", "satellite", "dark"];
+    dom.mobileLayerCycleBtn.addEventListener("click", () => {
+      const nextKey = layerOrder[(layerOrder.indexOf(state.activeLayer) + 1) % layerOrder.length];
+      switchBaseLayer(nextKey);
+    });
+  }
+
+  if (dom.mobileBottomNav) {
+    dom.mobileBottomNav.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setMobileTab(btn.dataset.mobileTab));
+    });
+  }
+
+  if (dom.cardViewOnMapBtn) {
+    dom.cardViewOnMapBtn.addEventListener("click", () => {
+      if (isMobileViewport()) setMobileTab("map");
+      jumpToMilestone(state.activeMilestoneIdx, true);
+    });
+  }
+
+  if (dom.mobileLiveChip) {
+    dom.mobileLiveChip.addEventListener("click", () => {
+      if (isMobileViewport()) setMobileTab("milestones");
+    });
+  }
+
+  window.addEventListener("resize", applyResponsiveLayout);
 
   dom.toggleSidebarBtn.addEventListener("click", () => {
     dom.sidebar.classList.toggle("collapsed");
@@ -1214,6 +1327,7 @@
   renderActiveMilestoneCard(0);
   renderModalsContent();
   updateVisualsForProgress(0, false);
+  applyResponsiveLayout();
 
   setTimeout(() => fitFullRoute(), 150);
 })();
