@@ -173,9 +173,13 @@ window.EXPEDITION_DATA = {
         [-42.1620, -72.4840],
         [-42.2320, -72.4760],
         [-42.2980, -72.4630],
-        [-42.3505, -72.4590]
+        [-42.3505, -72.4560],
+        [-42.4000, -72.4440],
+        [-42.4438, -72.4280],
+        [-42.4650, -72.4300],
+        [-42.4810, -72.4390]
       ],
-      elevations: [0, 0, 0, 0, 0, 0, 0]
+      elevations: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     },
     {
       id: "seg-5",
@@ -184,17 +188,23 @@ window.EXPEDITION_DATA = {
       stageId: "etapa-2",
       from: "Leptepu",
       to: "Fiordo Largo",
-      routeLabel: "Ruta Bimodal · Península Comau",
+      routeLabel: "Ruta Bimodal · Península Comau (10 km tierra)",
       mode: "road",
       surface: "Ripio / Enlace terrestre",
       distanceKm: 10,
       durationHrs: 0.3,
       coords: [
-        [-42.3505, -72.4590],
-        [-42.3880, -72.4540],
-        [-42.4265, -72.4445]
+        [-42.4810, -72.4390],
+        [-42.4944, -72.4413],
+        [-42.5026, -72.4440],
+        [-42.5108, -72.4516],
+        [-42.5190, -72.4710],
+        [-42.5271, -72.4845],
+        [-42.5394, -72.5015],
+        [-42.5450, -72.5160],
+        [-42.5475, -72.5260]
       ],
-      elevations: [5, 88, 6]
+      elevations: [5, 38, 72, 95, 88, 62, 34, 15, 6]
     },
     {
       id: "seg-6",
@@ -209,12 +219,14 @@ window.EXPEDITION_DATA = {
       distanceKm: 17,
       durationHrs: 0.75,
       coords: [
-        [-42.4265, -72.4445],
-        [-42.4650, -72.4920],
-        [-42.5150, -72.5500],
-        [-42.5590, -72.6020]
+        [-42.5475, -72.5260],
+        [-42.5610, -72.5420],
+        [-42.5620, -72.5580],
+        [-42.5550, -72.5730],
+        [-42.5515, -72.5890],
+        [-42.5595, -72.6020]
       ],
-      elevations: [0, 0, 0, 0]
+      elevations: [0, 0, 0, 0, 0, 0]
     },
     {
       id: "seg-7",
@@ -229,7 +241,7 @@ window.EXPEDITION_DATA = {
       distanceKm: 58,
       durationHrs: 1.25,
       coords: [
-        [-42.5590, -72.6020],
+        [-42.5595, -72.6020],
         [-42.6050, -72.5880],
         [-42.6520, -72.5750],
         [-42.7150, -72.5660],
@@ -449,7 +461,7 @@ window.EXPEDITION_DATA = {
       tag: "Jue 4 Feb · Barcaza Fiordo Comau (3h 30m)",
       stageId: "etapa-2",
       region: "Región de Los Lagos",
-      coords: [-42.3505, -72.4590],
+      coords: [-42.4810, -72.4390],
       elevation: 0,
       mode: "ferry",
       segmentIndex: 4,
@@ -468,7 +480,7 @@ window.EXPEDITION_DATA = {
       tag: "Jue 4 Feb · Enlace Terrestre 10 km",
       stageId: "etapa-2",
       region: "Región de Los Lagos",
-      coords: [-42.4265, -72.4445],
+      coords: [-42.5475, -72.5260],
       elevation: 6,
       mode: "road",
       segmentIndex: 5,
@@ -487,7 +499,7 @@ window.EXPEDITION_DATA = {
       tag: "Jue 4 Feb · Fin Barcaza Reñihué (45 min)",
       stageId: "etapa-2",
       region: "Región de Los Lagos",
-      coords: [-42.5590, -72.6020],
+      coords: [-42.5595, -72.6020],
       elevation: 8,
       mode: "ferry",
       segmentIndex: 6,

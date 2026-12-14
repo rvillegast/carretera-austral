@@ -242,10 +242,12 @@
 
   const progressGlowLine = L.polyline([], {
     color: "#ffffff",
-    weight: 4.5,
-    opacity: 0.92,
+    weight: 2.2,
+    opacity: 0.72,
+    dashArray: "4, 6",
     lineCap: "round",
-    lineJoin: "round"
+    lineJoin: "round",
+    interactive: false
   }).addTo(map);
 
   // Marcadores de hitos
