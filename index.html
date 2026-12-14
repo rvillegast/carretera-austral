@@ -12,8 +12,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Leaflet CSS -->
+  <!-- Leaflet CSS (2D) & MapLibre GL CSS (3D Terreno) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
 
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -22,6 +23,7 @@
     <!-- Mapa Interactivo Principal -->
     <main class="map-viewport" aria-label="Mapa interactivo de la Carretera Austral">
       <div id="map" class="leaflet-container-main"></div>
+      <div id="map3d" class="map3d-container hidden" aria-label="Mapa 3D con relieve real de la Patagonia"></div>
 
       <!-- Barra Superior Flotante (HUD) -->
       <header class="top-hud">
@@ -67,7 +69,7 @@
           <div class="layer-switcher" role="group" aria-label="Estilo de mapa">
             <button class="layer-btn active" data-layer="topo">Relieve</button>
             <button class="layer-btn" data-layer="satellite">Satélite</button>
-            <button class="layer-btn" data-layer="dark">Oscuro</button>
+            <button class="layer-btn layer-3d-btn" data-layer="terrain3d">🏔️ 3D</button>
           </div>
           <button id="mobileLayerCycleBtn" class="mobile-layer-btn" title="Cambiar estilo de mapa" aria-label="Cambiar capa de mapa">
             <span id="mobileLayerLabel">Relieve</span>
@@ -115,6 +117,10 @@
         <div class="zoom-stack" role="group" aria-label="Zoom del mapa">
           <button id="zoomInBtn" class="zoom-btn" title="Acercar" aria-label="Acercar mapa">+</button>
           <button id="zoomOutBtn" class="zoom-btn" title="Alejar" aria-label="Alejar mapa">−</button>
+        </div>
+        <div id="controls3dStack" class="zoom-stack controls-3d-stack hidden" role="group" aria-label="Controles de cámara 3D">
+          <button id="rotate3dBtn" class="zoom-btn" title="Rotar cámara 3D 45°" aria-label="Rotar cámara 3D">↻</button>
+          <button id="pitch3dBtn" class="zoom-btn pitch-btn mono" title="Alternar inclinación 3D" aria-label="Alternar inclinación 3D">62°</button>
         </div>
         <div class="map-legend">
           <div class="legend-item"><span class="line-swatch road-1"></span> Mié 3 · Hornopirén</div>
@@ -492,8 +498,9 @@
     </div>
   </div>
 
-  <!-- Leaflet JS -->
+  <!-- Leaflet JS (2D) & MapLibre GL JS (3D Terreno sin API Key) -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="route-data.js"></script>
   <script src="app.js"></script>
 </body>

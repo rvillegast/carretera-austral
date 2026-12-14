@@ -211,13 +211,10 @@
     satellite: L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       { attribution: "Tiles &copy; Esri — Vista Satelital", maxZoom: 16 }
-    ),
-    dark: L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      { attribution: "&copy; OpenStreetMap &copy; CARTO", subdomains: "abcd", maxZoom: 18 }
     )
   };
   baseLayers.topo.addTo(map);
+  let activeLeafletLayer = "topo";
 
   map.on("dragstart", () => {
     if (state.isPlaying && state.followCamera) {
@@ -357,6 +354,10 @@
     const mobile = isMobileViewport();
     const sidebarOpen =
       !document.getElementById("sidebar").classList.contains("collapsed") && !mobile;
+    if (is3DActive()) {
+      fitBounds3D(allCoordsForBounds, sidebarOpen, mobile);
+      return;
+    }
     map.fitBounds(L.latLngBounds(allCoordsForBounds), {
       paddingTopLeft: [sidebarOpen ? 440 : 28, mobile ? 115 : 105],
       paddingBottomRight: [mobile ? 56 : 155, mobile ? 165 : 145],
@@ -373,7 +374,7 @@
     if (dayId === "dia-3-4") {
       const eclipseM = DATA.milestones.find((m) => m.id === "eclipse-futaleufu");
       if (eclipseM) {
-        map.flyTo(eclipseM.coords, 11, { duration: 0.9 });
+        flyToPoint(eclipseM.coords, 11.2, 0.9);
       }
       return;
     }
@@ -385,11 +386,293 @@
     const mobile = isMobileViewport();
     const sidebarOpen =
       !document.getElementById("sidebar").classList.contains("collapsed") && !mobile;
+    if (is3DActive()) {
+      fitBounds3D(pts, sidebarOpen, mobile);
+      return;
+    }
     map.fitBounds(L.latLngBounds(pts), {
       paddingTopLeft: [sidebarOpen ? 440 : 28, mobile ? 115 : 110],
       paddingBottomRight: [mobile ? 56 : 140, mobile ? 165 : 150],
       animate: true,
       duration: 0.9
+    });
+  }
+
+  // =========================================
+  // 3b. Motor 3D Real (MapLibre GL + AWS Terrarium DEM sin API Key)
+  // =========================================
+  let map3d = null;
+  let map3dLoaded = false;
+  let travelerMarker3d = null;
+  let travelerEl3d = null;
+  const milestoneMarkers3d = [];
+  const poiMarkers3d = [];
+
+  function toLngLat(coord) {
+    return [coord[1], coord[0]];
+  }
+
+  function is3DActive() {
+    return state.activeLayer === "terrain3d" && Boolean(map3d);
+  }
+
+  function flyToPoint(latLng, zoom = 10.5, durationSec = 0.85) {
+    if (is3DActive()) {
+      map3d.flyTo({
+        center: toLngLat(latLng),
+        zoom: Math.max(map3d.getZoom(), zoom),
+        pitch: Math.max(map3d.getPitch(), 58),
+        duration: durationSec * 1000
+      });
+    } else {
+      map.flyTo(latLng, Math.max(map.getZoom(), zoom), { duration: durationSec });
+    }
+  }
+
+  function fitBounds3D(coordsLatLng, sidebarOpen, mobile) {
+    if (!map3d || !coordsLatLng.length) return;
+    const bounds = new maplibregl.LngLatBounds();
+    coordsLatLng.forEach((c) => bounds.extend(toLngLat(c)));
+    map3d.fitBounds(bounds, {
+      padding: {
+        top: mobile ? 115 : 105,
+        bottom: mobile ? 165 : 150,
+        left: sidebarOpen ? 440 : 32,
+        right: mobile ? 56 : 150
+      },
+      pitch: 56,
+      bearing: 14,
+      duration: 950
+    });
+  }
+
+  function buildSegmentsGeoJson() {
+    return {
+      type: "FeatureCollection",
+      features: DATA.segments.map((seg) => ({
+        type: "Feature",
+        properties: {
+          id: seg.id,
+          dayId: seg.dayId,
+          isFerry: seg.mode === "ferry",
+          color: seg.mode === "ferry" ? "#38bdf8" : STAGE_COLORS[seg.stageId] || "#2dd4bf",
+          opacity: state.activeDayFilter === "all" || seg.dayId === state.activeDayFilter ? 0.95 : 0.24
+        },
+        geometry: {
+          type: "LineString",
+          coordinates: seg.coords.map(toLngLat)
+        }
+      }))
+    };
+  }
+
+  function initMap3D() {
+    if (map3d || typeof maplibregl === "undefined") return;
+    const c = map.getCenter();
+    const startZoom = Math.max(8.5, Math.min(13, map.getZoom() - 0.3));
+
+    map3d = new maplibregl.Map({
+      container: "map3d",
+      center: [c.lng, c.lat],
+      zoom: startZoom,
+      pitch: 62,
+      bearing: 16,
+      maxPitch: 82,
+      antialias: true,
+      style: {
+        version: 8,
+        sources: {
+          "esri-sat": {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            ],
+            tileSize: 256,
+            maxzoom: 17,
+            attribution: "Imagery &copy; Esri · Terreno 3D AWS Terrarium"
+          },
+          "esri-labels": {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+            ],
+            tileSize: 256,
+            maxzoom: 16
+          },
+          "terrarium-dem": {
+            type: "raster-dem",
+            tiles: [
+              "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+            ],
+            tileSize: 256,
+            maxzoom: 15,
+            encoding: "terrarium"
+          }
+        },
+        layers: [
+          { id: "esri-sat-layer", type: "raster", source: "esri-sat" },
+          {
+            id: "hills-3d",
+            type: "hillshade",
+            source: "terrarium-dem",
+            paint: {
+              "hillshade-shadow-color": "#050d14",
+              "hillshade-exaggeration": 0.35
+            }
+          },
+          { id: "esri-labels-layer", type: "raster", source: "esri-labels", paint: { "raster-opacity": 0.85 } }
+        ],
+        terrain: { source: "terrarium-dem", exaggeration: 1.75 },
+        sky: {}
+      }
+    });
+
+    map3d.on("dragstart", () => {
+      if (state.isPlaying && state.followCamera) setFollowCamera(false);
+    });
+
+    map3d.on("load", () => {
+      map3dLoaded = true;
+
+      map3d.addSource("route-segments-3d", {
+        type: "geojson",
+        data: buildSegmentsGeoJson()
+      });
+
+      map3d.addLayer({
+        id: "route-casing-3d",
+        type: "line",
+        source: "route-segments-3d",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#041118",
+          "line-width": 7,
+          "line-opacity": ["*", ["get", "opacity"], 0.65]
+        }
+      });
+
+      map3d.addLayer({
+        id: "route-road-3d",
+        type: "line",
+        source: "route-segments-3d",
+        filter: ["==", ["get", "isFerry"], false],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": 4.2,
+          "line-opacity": ["get", "opacity"]
+        }
+      });
+
+      map3d.addLayer({
+        id: "route-ferry-3d",
+        type: "line",
+        source: "route-segments-3d",
+        filter: ["==", ["get", "isFerry"], true],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#38bdf8",
+          "line-width": 3.8,
+          "line-dasharray": [2.2, 2.2],
+          "line-opacity": ["get", "opacity"]
+        }
+      });
+
+      map3d.addSource("route-progress-3d", {
+        type: "geojson",
+        data: { type: "Feature", geometry: { type: "LineString", coordinates: [] } }
+      });
+
+      map3d.addLayer({
+        id: "route-progress-layer-3d",
+        type: "line",
+        source: "route-progress-3d",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#ffffff",
+          "line-width": 2.2,
+          "line-dasharray": [1.5, 2],
+          "line-opacity": 0.78
+        }
+      });
+
+      // Marcadores de hitos en 3D
+      DATA.milestones.forEach((m, idx) => {
+        const el = document.createElement("div");
+        el.className = "custom-stop-marker";
+        const ferryCls = m.mode === "ferry" ? "is-ferry" : "";
+        const eclipseCls = m.mode === "eclipse" ? "is-eclipse" : "";
+        let symbol = m.order;
+        if (m.mode === "ferry") symbol = "⚓";
+        if (m.mode === "eclipse") symbol = "☀";
+        if (m.mode === "trek") symbol = "⛰";
+        el.innerHTML = `<div class="stop-pin ${m.stageId} ${ferryCls} ${eclipseCls} ${
+          idx === state.activeMilestoneIdx ? "active" : ""
+        }" title="${m.dateBadge} · ${m.name}">${symbol}</div>`;
+        el.style.cursor = "pointer";
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!isMobileViewport()) setSidebarMode("milestones");
+          jumpToMilestone(idx, true);
+        });
+        const mk = new maplibregl.Marker({ element: el }).setLngLat(toLngLat(m.coords)).addTo(map3d);
+        milestoneMarkers3d.push({ mk, el });
+      });
+
+      // Marcador viajero animado en 3D
+      const cur = getStateAtProgress(state.progress);
+      travelerEl3d = document.createElement("div");
+      travelerEl3d.className = "traveler-marker-host";
+      travelerEl3d.innerHTML = createBeaconHtml(cur.mode, cur.km, cur.dateLabel);
+      travelerMarker3d = new maplibregl.Marker({ element: travelerEl3d })
+        .setLngLat(toLngLat([cur.lat, cur.lng]))
+        .addTo(map3d);
+
+      // Marcadores POIs en 3D
+      if (DATA.pois && DATA.poiCategories) {
+        DATA.pois.forEach((poi) => {
+          const cat = DATA.poiCategories.find((catObj) => catObj.id === poi.category);
+          const el = document.createElement("div");
+          el.className = "poi-marker-host";
+          el.innerHTML = `<div class="poi-pin cat-${poi.category}" title="${poi.name}">${cat ? cat.icon : "📍"}</div>`;
+          el.style.cursor = "pointer";
+          const legBadge =
+            poi.category === "copec" && poi.legKm > 0
+              ? `<div class="poi-fuel-leg">+${poi.legKm} km tierra desde Copec anterior</div>`
+              : "";
+          const popupHtml = `
+            <div class="poi-pop-kicker">${cat ? `${cat.icon} ${cat.label.toUpperCase()}` : "POI"} · km ${poi.roadKm} tierra</div>
+            <div class="poi-pop-title">${poi.name}</div>
+            <div class="poi-pop-addr">${poi.address}</div>
+            <div class="poi-pop-desc">${poi.detail}</div>
+            ${legBadge}
+          `;
+          const popup = new maplibregl.Popup({ offset: 18 }).setHTML(popupHtml);
+          const mk = new maplibregl.Marker({ element: el })
+            .setLngLat(toLngLat(poi.coords))
+            .setPopup(popup);
+          if (state.activePoiCategories[poi.category]) mk.addTo(map3d);
+          poiMarkers3d.push({ id: poi.id, category: poi.category, mk });
+        });
+      }
+
+      updateVisualsForProgress(state.progress, false);
+    });
+  }
+
+  function sync3DRouteFilter() {
+    if (map3d && map3dLoaded && map3d.getSource("route-segments-3d")) {
+      map3d.getSource("route-segments-3d").setData(buildSegmentsGeoJson());
+    }
+  }
+
+  function sync3DPoiVisibility(catId, visible) {
+    if (!map3d) return;
+    poiMarkers3d.forEach((entry) => {
+      if (entry.category === catId) {
+        if (visible) entry.mk.addTo(map3d);
+        else entry.mk.remove();
+      }
     });
   }
 
@@ -468,6 +751,10 @@
     playhead: document.getElementById("scrubberPlayhead"),
     scrubberTooltip: document.getElementById("scrubberHoverTooltip"),
 
+    map3dEl: document.getElementById("map3d"),
+    controls3dStack: document.getElementById("controls3dStack"),
+    rotate3dBtn: document.getElementById("rotate3dBtn"),
+    pitch3dBtn: document.getElementById("pitch3dBtn"),
     fitAllBtn: document.getElementById("fitAllBtn"),
     followToggleBtn: document.getElementById("followToggleBtn"),
 
@@ -526,6 +813,7 @@
       line.setStyle({ opacity: match ? 0.92 : 0.2 });
       halo.setStyle({ opacity: match ? 0.55 : 0.1 });
     });
+    sync3DRouteFilter();
 
     renderMilestoneList();
     renderDailyPlanner();
@@ -638,6 +926,10 @@
 
     milestoneMarkers.forEach((marker, i) => {
       marker.setIcon(createMilestoneIcon(DATA.milestones[i], i === idx));
+    });
+    milestoneMarkers3d.forEach(({ el }, i) => {
+      const pin = el.querySelector(".stop-pin");
+      if (pin) pin.classList.toggle("active", i === idx);
     });
   }
 
@@ -923,6 +1215,7 @@
       if (next && !map.hasLayer(grp)) grp.addTo(map);
       if (!next && map.hasLayer(grp)) map.removeLayer(grp);
     }
+    sync3DPoiVisibility(catId, next);
     renderMapPoiBar();
   }
 
@@ -1035,10 +1328,16 @@
         if (!poi) return;
         togglePoiCategoryOnMap(cat, true);
         if (isMobileViewport()) setMobileTab("map");
-        map.flyTo(poi.coords, 12, { duration: 0.85 });
-        const marker = poiMarkersById[id];
-        if (marker) {
-          setTimeout(() => marker.openPopup(), 450);
+        if (is3DActive()) {
+          flyToPoint(poi.coords, 12.2, 0.9);
+          const found3d = poiMarkers3d.find((p) => p.id === id);
+          if (found3d) setTimeout(() => found3d.mk.togglePopup(), 500);
+        } else {
+          map.flyTo(poi.coords, 12, { duration: 0.85 });
+          const marker = poiMarkersById[id];
+          if (marker) {
+            setTimeout(() => marker.openPopup(), 450);
+          }
         }
       });
     });
@@ -1223,6 +1522,21 @@
     traveledCoords.push([current.lat, current.lng]);
     progressGlowLine.setLatLngs(traveledCoords);
 
+    // Sincronizar marcador y progreso en el mapa 3D si está inicializado
+    if (travelerMarker3d && travelerEl3d) {
+      travelerMarker3d.setLngLat(toLngLat([current.lat, current.lng]));
+      travelerEl3d.innerHTML = createBeaconHtml(current.mode, current.km, current.dateLabel);
+    }
+    if (map3d && map3dLoaded && map3d.getSource("route-progress-3d")) {
+      map3d.getSource("route-progress-3d").setData({
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: traveledCoords.map(toLngLat)
+        }
+      });
+    }
+
     dom.hudDate.textContent = current.dateLabel;
     dom.hudLegName.textContent = current.legTitle;
     dom.hudCoords.textContent = formatCoords(current.lat, current.lng);
@@ -1255,7 +1569,11 @@
     }
 
     if (panMap && state.followCamera) {
-      map.panTo([current.lat, current.lng], { animate: false });
+      if (is3DActive()) {
+        map3d.jumpTo({ center: toLngLat([current.lat, current.lng]) });
+      } else {
+        map.panTo([current.lat, current.lng], { animate: false });
+      }
     }
   }
 
@@ -1277,9 +1595,13 @@
       // Mostrar automáticamente las tarjetas informativas dinámicas en PC al iniciar el viaje
       if (!isMobileViewport()) setSidebarMode("milestones");
       if (state.progress >= 0.998) updateVisualsForProgress(0, false);
-      if (state.followCamera && map.getZoom() < 8) {
+      if (state.followCamera) {
         const cur = getStateAtProgress(state.progress);
-        map.flyTo([cur.lat, cur.lng], 9, { duration: 0.75 });
+        if (is3DActive() && map3d.getZoom() < 9.5) {
+          map3d.flyTo({ center: toLngLat([cur.lat, cur.lng]), zoom: 10.2, pitch: 62, duration: 800 });
+        } else if (!is3DActive() && map.getZoom() < 8) {
+          map.flyTo([cur.lat, cur.lng], 9, { duration: 0.75 });
+        }
       }
       state.lastFrameTime = performance.now();
       requestAnimationFrame(animationTick);
@@ -1322,8 +1644,8 @@
     }
 
     if (fly) {
-      const targetZoom = m.mode === "eclipse" || m.mode === "trek" ? 11 : 10;
-      map.flyTo(m.coords, Math.max(map.getZoom(), targetZoom), { duration: 0.85 });
+      const targetZoom = m.mode === "eclipse" || m.mode === "trek" ? 11.2 : 10.2;
+      flyToPoint(m.coords, targetZoom, 0.85);
     }
   }
 
@@ -1332,7 +1654,7 @@
     dom.followToggleBtn.classList.toggle("active", enabled);
     if (enabled) {
       const cur = getStateAtProgress(state.progress);
-      map.flyTo([cur.lat, cur.lng], Math.max(map.getZoom(), 9), { duration: 0.65 });
+      flyToPoint([cur.lat, cur.lng], 9.5, 0.65);
     }
   }
 
@@ -1360,7 +1682,10 @@
     } else if (tab === "pois") {
       setSidebarMode("pois");
     } else if (isMap) {
-      setTimeout(() => map.invalidateSize(), 60);
+      setTimeout(() => {
+        map.invalidateSize();
+        if (map3d) map3d.resize();
+      }, 60);
     }
 
     if (dom.mobileBottomNav) {
@@ -1378,20 +1703,55 @@
       if (dom.playbackDeck) dom.playbackDeck.classList.remove("mobile-hidden");
       if (dom.mobileLiveChip) dom.mobileLiveChip.classList.add("hidden");
       if (dom.mapPoiBar) dom.mapPoiBar.classList.remove("mobile-hidden");
-      setTimeout(() => map.invalidateSize(), 60);
+      setTimeout(() => {
+        map.invalidateSize();
+        if (map3d) map3d.resize();
+      }, 60);
     }
   }
 
   function switchBaseLayer(layerKey) {
-    if (layerKey === state.activeLayer || !baseLayers[layerKey]) return;
-    map.removeLayer(baseLayers[state.activeLayer]);
-    baseLayers[layerKey].addTo(map);
-    state.activeLayer = layerKey;
+    if (layerKey === state.activeLayer) return;
+
+    if (layerKey === "terrain3d") {
+      state.activeLayer = "terrain3d";
+      if (dom.map3dEl) dom.map3dEl.classList.remove("hidden");
+      if (dom.controls3dStack) dom.controls3dStack.classList.remove("hidden");
+      if (!map3d) {
+        initMap3D();
+      } else {
+        const c = map.getCenter();
+        map3d.resize();
+        map3d.flyTo({
+          center: [c.lng, c.lat],
+          zoom: Math.max(8.5, Math.min(13, map.getZoom() - 0.3)),
+          pitch: 62,
+          duration: 750
+        });
+      }
+    } else if (baseLayers[layerKey]) {
+      const was3D = state.activeLayer === "terrain3d";
+      if (was3D && map3d) {
+        const c3 = map3d.getCenter();
+        const z3 = Math.round(map3d.getZoom() + 0.3);
+        if (dom.map3dEl) dom.map3dEl.classList.add("hidden");
+        if (dom.controls3dStack) dom.controls3dStack.classList.add("hidden");
+        map.invalidateSize();
+        map.setView([c3.lat, c3.lng], Math.max(6, Math.min(15, z3)), { animate: false });
+      }
+      if (activeLeafletLayer !== layerKey) {
+        map.removeLayer(baseLayers[activeLeafletLayer]);
+        baseLayers[layerKey].addTo(map);
+        activeLeafletLayer = layerKey;
+      }
+      state.activeLayer = layerKey;
+    }
+
     document.querySelectorAll(".layer-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.layer === layerKey);
+      b.classList.toggle("active", b.dataset.layer === state.activeLayer);
     });
-    const labels = { topo: "Relieve", satellite: "Satélite", dark: "Oscuro" };
-    if (dom.mobileLayerLabel) dom.mobileLayerLabel.textContent = labels[layerKey] || "Relieve";
+    const labels = { topo: "Relieve", satellite: "Satélite", terrain3d: "🏔️ 3D" };
+    if (dom.mobileLayerLabel) dom.mobileLayerLabel.textContent = labels[state.activeLayer] || "Relieve";
   }
 
   // =========================================
@@ -1435,7 +1795,7 @@
   });
 
   if (dom.mobileLayerCycleBtn) {
-    const layerOrder = ["topo", "satellite", "dark"];
+    const layerOrder = ["topo", "satellite", "terrain3d"];
     dom.mobileLayerCycleBtn.addEventListener("click", () => {
       const nextKey = layerOrder[(layerOrder.indexOf(state.activeLayer) + 1) % layerOrder.length];
       switchBaseLayer(nextKey);
@@ -1477,8 +1837,30 @@
     setFollowCamera(!state.followCamera);
   });
 
-  document.getElementById("zoomInBtn").addEventListener("click", () => map.zoomIn());
-  document.getElementById("zoomOutBtn").addEventListener("click", () => map.zoomOut());
+  document.getElementById("zoomInBtn").addEventListener("click", () => {
+    if (is3DActive()) map3d.zoomIn({ duration: 300 });
+    else map.zoomIn();
+  });
+  document.getElementById("zoomOutBtn").addEventListener("click", () => {
+    if (is3DActive()) map3d.zoomOut({ duration: 300 });
+    else map.zoomOut();
+  });
+  if (dom.rotate3dBtn) {
+    dom.rotate3dBtn.addEventListener("click", () => {
+      if (is3DActive()) {
+        map3d.easeTo({ bearing: map3d.getBearing() + 45, duration: 550 });
+      }
+    });
+  }
+  if (dom.pitch3dBtn) {
+    dom.pitch3dBtn.addEventListener("click", () => {
+      if (!is3DActive()) return;
+      const curPitch = map3d.getPitch();
+      const nextPitch = curPitch > 30 ? 0 : 62;
+      map3d.easeTo({ pitch: nextPitch, duration: 550 });
+      dom.pitch3dBtn.textContent = `${nextPitch}°`;
+    });
+  }
 
   // Scrubber altimétrico
   function progressFromClientX(clientX) {
