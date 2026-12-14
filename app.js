@@ -382,6 +382,8 @@
     milestonesView: document.getElementById("milestonesView"),
     dailyPlanContainer: document.getElementById("dailyPlanContainer"),
     plannerProgressLabel: document.getElementById("plannerProgressLabel"),
+    plannerProgressFill: document.getElementById("plannerProgressFill"),
+    toggleAllDaysBtn: document.getElementById("toggleAllDaysBtn"),
     expandFullPlanBtn: document.getElementById("expandFullPlanBtn"),
     printPlanBtn: document.getElementById("printPlanBtn"),
     cardViewOnMapBtn: document.getElementById("cardViewOnMapBtn"),
@@ -717,11 +719,18 @@
       .join("");
 
     return `
-      <article class="plan-day-card ${dayObj.isEclipseDay ? "is-eclipse-day" : ""}">
+      <article class="plan-day-card ${dayObj.isEclipseDay ? "is-eclipse-day" : ""}" data-day-index="${dayIndex}">
         <header class="plan-day-head" data-day="${dayObj.dayId}" data-milestone="${dayObj.milestoneId || ""}">
           <div class="plan-day-head-top">
             <span class="plan-date-chip" style="background:${dayObj.color}">${dayObj.date}</span>
-            <span class="plan-overnight">🌙 ${dayObj.overnight}</span>
+            <div class="plan-head-meta">
+              <span class="plan-overnight">Noche: ${dayObj.overnight}</span>
+              ${
+                interactive
+                  ? `<button type="button" class="plan-chevron" aria-label="Expandir o contraer día" title="Expandir o contraer">▾</button>`
+                  : ""
+              }
+            </div>
           </div>
           <h4 class="plan-day-title">${dayObj.title}</h4>
           <p class="plan-day-sub">${dayObj.subtitle}</p>
@@ -743,6 +752,10 @@
     if (dom.plannerProgressLabel) {
       dom.plannerProgressLabel.textContent = `${done} / ${total} actividades listas`;
     }
+    if (dom.plannerProgressFill) {
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      dom.plannerProgressFill.style.width = `${pct}%`;
+    }
   }
 
   function renderDailyPlanner() {
@@ -756,6 +769,10 @@
       .map(({ d, origIdx }) => buildDayPlanCardHtml(d, origIdx, true))
       .join("");
 
+    if (dom.toggleAllDaysBtn) {
+      dom.toggleAllDaysBtn.textContent = "Contraer";
+    }
+
     updatePlannerProgressCounter();
 
     // Checkboxes persistentes
@@ -767,6 +784,15 @@
         const slotEl = e.target.closest(".plan-slot");
         if (slotEl) slotEl.classList.toggle("done", e.target.checked);
         updatePlannerProgressCounter();
+      });
+    });
+
+    // Botón chevron para expandir/contraer cada día
+    dom.dailyPlanContainer.querySelectorAll(".plan-chevron").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const card = btn.closest(".plan-day-card");
+        if (card) card.classList.toggle("collapsed");
       });
     });
 
@@ -788,7 +814,7 @@
       });
     });
 
-    // Clic en cabecera de día: encuadra ese día en el mapa
+    // Clic en cabecera de día: alterna colapso si ya estamos en "Todo el Viaje" o enfoca el mapa
     dom.dailyPlanContainer.querySelectorAll(".plan-day-head").forEach((head) => {
       head.addEventListener("click", () => {
         const dayId = head.dataset.day;
@@ -1285,6 +1311,15 @@
       updateEclipseSimulation(tick.dataset.val);
     });
   });
+
+  if (dom.toggleAllDaysBtn) {
+    dom.toggleAllDaysBtn.addEventListener("click", () => {
+      const cards = Array.from(dom.dailyPlanContainer.querySelectorAll(".plan-day-card"));
+      const anyExpanded = cards.some((c) => !c.classList.contains("collapsed"));
+      cards.forEach((c) => c.classList.toggle("collapsed", anyExpanded));
+      dom.toggleAllDaysBtn.textContent = anyExpanded ? "Expandir" : "Contraer";
+    });
+  }
 
   dom.viewPlanBtn.addEventListener("click", () => setSidebarMode("plan"));
   dom.viewMilestonesBtn.addEventListener("click", () => setSidebarMode("milestones"));

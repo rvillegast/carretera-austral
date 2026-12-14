@@ -141,8 +141,16 @@
         <!-- Vista A: Planificación Horaria Día a Día (por defecto) -->
         <section id="plannerView" class="planner-view" aria-label="Planificación horaria de los días">
           <div class="planner-progress-bar">
-            <span id="plannerProgressLabel">0 / 34 actividades listas</span>
-            <button id="expandFullPlanBtn" class="mini-link-btn" title="Ver planificación completa en pantalla grande">Ver completa ↗</button>
+            <div class="planner-progress-top">
+              <span id="plannerProgressLabel">0 / 34 actividades listas</span>
+              <div class="planner-progress-actions">
+                <button id="toggleAllDaysBtn" class="mini-link-btn muted" title="Contraer o expandir todos los días">Contraer</button>
+                <button id="expandFullPlanBtn" class="mini-link-btn" title="Ver planificación completa en pantalla grande">Ver completa ↗</button>
+              </div>
+            </div>
+            <div class="planner-progress-track">
+              <div id="plannerProgressFill" class="planner-progress-fill"></div>
+            </div>
           </div>
           <div id="dailyPlanContainer" class="daily-plan-scroll"></div>
         </section>
